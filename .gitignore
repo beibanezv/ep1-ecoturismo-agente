@@ -10,3 +10,5 @@ __pycache__/
 # Artefactos generados
 chroma_db/
 logs/
+memoria/
+data/reservas/

@@ -177,3 +177,41 @@ ep1-ecoturismo-agente/
   Precision@1 y MRR (1,00/1,00). Re-verificado: pytest 13/13, evals 12/12.
 
 - **2026-09-11 (2)** — Puerta fuera-de-dominio (D11): Fragmento.score con distancias de Chroma; si el top-1 > 0,55 se redirige al ambito sin quemar tools ni LLM (evento fuera_de_dominio en trace). Calibrado: 12 validas <= 0,38, 6 ajenas >= 0,72. Regla 7 de respaldo en el prompt. main.py con stdout UTF-8 (Windows). Tests nuevos (test_dominio.py): 16/16. Evals 12/12.
+
+## 8. EP2 (P0 completado 2026-10-06)
+
+- **D12 Memoria (IE3/IE4):** `agent/memoria.py` — corto plazo buffer JSON
+  `memoria/sesiones.json` (20 turnos/sesion) + largo plazo colección Chroma
+  `memoria` (recuperación semántica con filtro por sesión, `recuperar()`).
+  `reasoning_loop.planificar(..., sesion_id=None)` backward-compatible: inyecta
+  historial `[M#]` + recuerdos como herramientas y registra el turno en las 4
+  ramas. Tests `test_memoria_reserva.py`: buffer multi-turno, aislamiento por
+  sesión, sin-sesión-no-guarda.
+- **D13 Escritura (IE1):** `tools/reserva.py` — `crear_reserva()` valida
+  paquete + fecha ISO y escribe `data/reservas/*.json`. Completa la tríada
+  consulta/escritura/razonamiento. Tests: OK + rechazo de datos malos.
+- **D14 Frameworks (IE2/IE5):** `agent/orquestacion.py` — LangGraph
+  (`build_grafo`: recordar → planificar → decidir/reservar → responder) con
+  plan explícito priorizado (verificar paquete → temporada → senderos →
+  clima → guía → confirmar), + CrewAI (`build_crew`: Investigador/Planificador
+  secuencial, lazy import, `groq/` vía LiteLLM, `LLM_GROQ_NOVERIFY_SSL=1` por
+  falta de CA en sandbox). Tests `test_orquestacion.py` 4/4: plan, grafo,
+  grafo+reserva, crew-sin-key-omitido.
+- **Infra:** `uv add crewai[litellm] + langgraph` degradó chromadb a 1.1.1;
+  `chroma_db/` (generado, en .gitignore) se reconstruyó con ingesta (24 docs,
+  5/5). Regla: un solo path Chroma por proceso pytest (sesiones test en tmp
+  JSON + teardown de recuerdos `T_*`).
+- **Verificado:** pytest 25/25 (64s), evals 12/12 (100%).
+- **2026-10-06 (2)** — README EP2 (IE7): título EP2, arquitectura con Mermaid
+  (LangGraph + CrewAI + memoria + 4 tools), comandos verificados uno por uno
+  (incl. `--sesion`/`--reservar` nuevos en `main.py`), pruebas 25 + evals 12/12
+  + métricas. Evidencia demo: 2do turno cita `memoria:demo1` como fuente y
+  registra `data/reservas/PAQ-001_..._Ana.json`. `.gitignore`: +`memoria/`,
+  +`data/reservas/` (artefactos generados).
+- **Pendiente EP2:** D12-D14 en tabla (IE8).
+- **2026-10-06 (3)** — Informe EP2 borrador (IE9/IE10, NO cerrado): script
+  `scripts/gen_informe_ep2.py` genera `docs/EP2_ISY0101_Informe.docx` (portada +
+  5 secciones A-G, 3 tablas, Figura 1 orquestacion Pillow
+  `docs/figura2_orquestacion.png`, 8 refs APA; ~740 palabras, bajo el maximo
+  de 5 pags) con placeholders [Integrante 1/2] y [Docente] pendientes.
+  Estado: borrador para revision del equipo, se esperan cambios tras probar.

@@ -46,6 +46,9 @@ def main() -> int:
     parser.add_argument("--pasos", action="store_true", help="mostrar cada paso del loop (trace.jsonl)")
     parser.add_argument("--falso", action="store_true", help="usar ClienteFalso determinista (sin cuota Groq)")
     parser.add_argument("--groq-directo", action="store_true", help="usar ClienteGroq (SDK crudo) en vez de ClienteLangChain")
+    parser.add_argument("--sesion", default=None, help="id de sesion para memoria corto/largo plazo (ej: demo1)")
+    parser.add_argument("--reservar", action="store_true", help="registrar la reserva del paquete elegido (tool de escritura)")
+    parser.add_argument("--cliente", default="sin-nombre", help="nombre del cliente para la reserva")
     args = parser.parse_args()
 
     # Consola Windows (cp1252) rompia con respuestas LLM con unicode: UTF-8.
@@ -71,10 +74,22 @@ def main() -> int:
     print(f"LLM: {type(llm).__name__}\n")
 
     try:
-        r = agente.planificar(args.consulta, fecha=args.fecha)
+        r = agente.planificar(args.consulta, fecha=args.fecha, sesion_id=args.sesion)
     except ValueError as e:
         print(f"Error: {e}")
         return 2
+
+    if args.reservar:
+        if not r.paquete_id:
+            print("Sin paquete elegido: no se registra reserva.")
+        else:
+            from tools.reserva import crear_reserva, describir_reserva
+
+            try:
+                out = crear_reserva(r.paquete_id, args.fecha or "", args.cliente)
+                print(describir_reserva(out))
+            except ValueError as e:
+                print(f"Reserva no registrada: {e}")
 
     print("--- RESPUESTA ---")
     print(r.texto)

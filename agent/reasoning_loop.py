@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agent.llm_client import ClienteGroq, ClienteLLM
+from agent.memoria import MemoriaAgente
 from agent.observabilidad import traceable
 from agent.prompts import SISTEMA_BASE, SISTEMA_REPLAN, armar_usuario
 from agent.retriever import Fragmento, Recuperador
@@ -62,12 +63,14 @@ class AgentePlanificador:
         trazador: Trazador | None = None,
         proveedor_clima=pronostico,
         k: int = 5,
+        memoria: MemoriaAgente | None = None,
     ):
         self.llm = llm or ClienteGroq()
         self.trazador = trazador or Trazador()
         self.proveedor_clima = proveedor_clima
         self.recuperador = Recuperador()
         self.k = k
+        self.memoria = memoria or MemoriaAgente()
 
     def _cargar_paquete(self, paquete_id: str) -> dict | None:
         archivos = sorted(DIR_PAQUETES.glob(f"{paquete_id}-*.json"))
@@ -125,10 +128,28 @@ class AgentePlanificador:
         )
 
     @traceable("planificar")
-    def planificar(self, consulta: str, fecha: str | None = None) -> PlanRespuesta:
-        self.trazador.registrar("consulta", texto=consulta, fecha=fecha)
+    def planificar(
+        self,
+        consulta: str,
+        fecha: str | None = None,
+        sesion_id: str | None = None,
+    ) -> PlanRespuesta:
+        self.trazador.registrar("consulta", texto=consulta, fecha=fecha, sesion_id=sesion_id)
         if fecha:
             mes_de_fecha(fecha)  # valida formato ISO; lanza ValueError si no lo es
+
+        # Memoria IE3/IE4: historial corto + recuerdos semanticos de la sesion.
+        bloque_memoria = ""
+        recuerdos = []
+        if sesion_id:
+            bloque_memoria = self.memoria.contexto_para_prompt(sesion_id)
+            recuerdos = self.memoria.recuperar(consulta, sesion_id)
+            self.trazador.registrar(
+                "memoria",
+                sesion_id=sesion_id,
+                turnos_previos=len(self.memoria.historial(sesion_id, ultimos=20)),
+                recuerdos=len(recuerdos),
+            )
 
         fragmentos = self.recuperador.buscar(consulta, k=self.k, filtro={"tipo": "paquete"})
         self.trazador.registrar(
@@ -143,6 +164,11 @@ class AgentePlanificador:
             self.trazador.registrar(
                 "fuera_de_dominio", consulta=consulta, score_top1=mejor
             )
+            if sesion_id:
+                self.memoria.registrar_turno(
+                    sesion_id, consulta, fecha, None, False, False,
+                    "fuera_de_dominio",
+                )
             return PlanRespuesta(
                 texto=TEXTO_FUERA_DE_DOMINIO,
                 paquete_id=None,
@@ -156,8 +182,11 @@ class AgentePlanificador:
         if paquete_id:
             paquete = self._cargar_paquete(paquete_id)
 
-        herramientas: list[tuple[str, str]] = []
+        herramientas: list[tuple[str, str]] = [
+            (r.fuente, r.texto) for r in recuerdos
+        ]
         conflictos: list[str] = []
+        consulta_mem = consulta + ("\n" + bloque_memoria if bloque_memoria else "")
 
         if paquete:
             senderos = sorted({d["sendero"] for d in paquete["itinerario"] if d.get("sendero")})
@@ -215,15 +244,15 @@ class AgentePlanificador:
             )
             if resultado.viable:
                 ctx_fragmentos = [resultado.fragmento]
-                ctx_herramientas = resultado.herramientas
+                ctx_herramientas = [(r.fuente, r.texto) for r in recuerdos] + resultado.herramientas
                 self.trazador.registrar(
                     "seleccion_final",
                     paquete_id=resultado.paquete["id"],
                     conflictos_resueltos=detalle,
                 )
-                return self._responder(
+                resp = self._responder(
                     sistema=SISTEMA_BASE + SISTEMA_REPLAN,
-                    consulta=consulta,
+                    consulta=consulta_mem,
                     fecha=fecha,
                     fragmentos=ctx_fragmentos,
                     herramientas=ctx_herramientas,
@@ -232,14 +261,20 @@ class AgentePlanificador:
                     paquete_original_id=paquete_id,
                     replanificado=True,
                 )
+                if sesion_id:
+                    self.memoria.registrar_turno(
+                        sesion_id, consulta, fecha, resp.paquete_id,
+                        resp.conflicto, True, detalle,
+                    )
+                return resp
             self.trazador.registrar(
                 "seleccion_final",
                 paquete_id=None,
                 conflicto_irresoluble=detalle,
             )
-            return self._responder(
+            resp = self._responder(
                 sistema=SISTEMA_BASE,
-                consulta=consulta,
+                consulta=consulta_mem,
                 fecha=fecha,
                 fragmentos=[f for f in fragmentos if f.fuente == paquete_id] or fragmentos[:1],
                 herramientas=herramientas,
@@ -248,9 +283,15 @@ class AgentePlanificador:
                 paquete_original_id=paquete_id,
                 replanificado=False,
             )
+            if sesion_id:
+                self.memoria.registrar_turno(
+                    sesion_id, consulta, fecha, None,
+                    True, False, detalle,
+                )
+            return resp
 
         pedido_herramientas = herramientas
-        usuario = consulta
+        usuario = consulta_mem
         pedido = usuario + (f" Fecha del viaje: {fecha}." if fecha else "")
         usr = armar_usuario(pedido, fragmentos, pedido_herramientas or None)
         respuesta = self.llm.completar(SISTEMA_BASE, usr)
@@ -264,6 +305,11 @@ class AgentePlanificador:
             fuentes_citadas=fuentes,
             modelo=respuesta.modelo,
         )
+        if sesion_id:
+            self.memoria.registrar_turno(
+                sesion_id, consulta, fecha, paquete_id,
+                bool(conflictos), False, detalle,
+            )
         return PlanRespuesta(
             texto=respuesta.texto,
             paquete_id=paquete_id,
