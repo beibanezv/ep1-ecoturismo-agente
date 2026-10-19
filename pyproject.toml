@@ -1,7 +1,7 @@
 [project]
 name = "ep1-ecoturismo-agente"
 version = "0.1.0"
-description = "EP1 ISY0101 - Agente RAG que genera y replanifica itinerarios de ecoturismo ante clima y estado de senderos"
+description = "EP2 ISY0101 - Agente de itinerarios de ecoturismo con memoria, tools de escritura, RAG y orquestacion LangGraph/CrewAI"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [

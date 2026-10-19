@@ -1,6 +1,6 @@
 # Agente de Itinerarios — Ecoturismo Sur de Chile
 
-**ISY0101 · Ingeniería de Soluciones con IA · Evaluación Parcial 2 (base EP1)**
+**ISY0101 · Ingeniería de Soluciones con IA · Evaluación Parcial 2 (35%)**
 
 Agente que arma itinerarios de ecoturismo personalizados (sur de Chile) y
 los **replanifica automáticamente** cuando algo invalida el plan: sendero
@@ -28,26 +28,27 @@ itinerario (puerta fuera-de-dominio por distancia Chroma).
 
 ```mermaid
 graph TB
-    U[Cliente<br/>consulta + fecha] --> G{LangGraph<br/>recordar → planificar<br/>→ decidir/reservar → responder}
-    G --> MEM[(Memoria<br/>JSON corto plazo<br/>+ Chroma largo plazo)]
+    U[Cliente<br/>consulta + fecha] --> G[LangGraph<br/>planificar → reservar?]
     G --> LOOP[AgentePlanificador<br/>RAG + tools + guardrails]
-    LOOP --> RAG[(ChromaDB<br/>9 paquetes + guias)]
+    LOOP --> MEM[(Memoria<br/>JSON corto plazo<br/>+ Chroma largo plazo)]
+    LOOP --> RAG[(ChromaDB<br/>9 paquetes + guías)]
     LOOP --> CLI[Tool clima<br/>Open-Meteo real]
     LOOP --> SEN[Tool senderos<br/>trail_status]
-    LOOP --> GUI[Tool guia<br/>roster interno]
+    LOOP --> GUI[Tool guía<br/>roster interno]
     LOOP --> RES[Tool escritura<br/>crear_reserva]
     LOOP --> LLM[Groq<br/>120b final / 20b dev]
-    G --> CREW[CrewAI<br/>Investigador → Planificador]
-    CREW --> LOOP
+    G -.opt-in.-> CREW[CrewAI<br/>Consultor de verificación → Redactor de itinerarios]
     G --> RESP[Itinerario + citas<br/>+ reserva opcional]
     LOOP -.trace.-> LOG[logs/trace.jsonl]
     LOOP -.opt-in.-> LS[LangSmith]
 ```
 
-Roles: el grafo LangGraph lleva el estado (consulta, fecha, sesión, plan,
-paquete, reserva); el crew CrewAI separa investigación (qué paquete y por qué)
-de planificación (cómo verificarlo y replanificar). Decisiones D12–D14 en
-`agents.md §8`.
+Roles: el grafo LangGraph tiene dos nodos, `planificar` (todo el ciclo RAG →
+tools → replanificación → LLM → memoria) y `reservar` (solo si se pidió reserva
+y hay paquete). La memoria y el replanificador viven dentro de
+`AgentePlanificador`. El crew CrewAI (Consultor de verificación → Redactor de
+itinerarios) es opt-in, requiere `GROQ_API_KEY` y no se ejecuta en la suite
+determinista. Decisiones D11–D14 en `agents.md §2` y `§8`.
 
 ## Datos
 
@@ -111,12 +112,23 @@ paso: `notebooks/demo.ipynb`.
 
 ## Pruebas
 
-- 25 pruebas automatizadas (`tests/`), todas pasando: RAG y replanificación
-  (EP1), memoria y reserva (EP2), orquestación LangGraph/CrewAI (EP2).
+- 25 pruebas automatizadas (`tests/`), todas pasando (verificado 2026-10-19):
+  RAG y replanificación, memoria y reserva, orquestación LangGraph/CrewAI.
 - 12 casos de evaluación (`tests/eval_dataset.json`): sin conflicto,
   replanificación por sendero/clima/guía/temporada, casos sin alternativa y
   citas. Resultado: 12/12.
-- Métricas RAG: Precision@1 1,00 / MRR 1,00 (`tests/metricas_rag.py`).
+- Métricas RAG: Precision@1 1,00 / MRR 1,00 (`tests/metricas_rag.py`);
+  context precision 0,28 porque el top-5 incluye distractores.
+
+## Entregables EP2
+
+- Informe (4 páginas, APA 7): `docs/EP2_ISY0101_Informe.pdf` y
+  `docs/EP2_ISY0101_Informe.docx`.
+- Evidencia reproducible: `docs/evidencia-acto1.txt` (PAQ-001 sin conflicto),
+  `docs/evidencia-acto2.txt` (PAQ-005 → PAQ-003 por guía no disponible) y
+  `docs/evidencia-memoria-reserva.txt` (memoria de sesión + reserva).
+- Diagramas: `docs/figura-1-arquitectura.png` y
+  `docs/figura-2-adaptacion.png`.
 
 ## Notas
 
@@ -125,4 +137,5 @@ paso: `notebooks/demo.ipynb`.
   en las demás fuentes.
 - `chroma_db/` se genera con la ingesta (está en `.gitignore`); si se
   actualizan dependencias que cambien chromadb, borrar la carpeta y reingestar.
-- Informe EP1 en `docs/EP1_ISY0101_Informe.docx`; informe EP2 pendiente.
+- Informe EP2 en `docs/EP2_ISY0101_Informe.pdf` (y `.docx`); el informe EP1
+  queda como referencia histórica en `docs/EP1_ISY0101_Informe.docx`.

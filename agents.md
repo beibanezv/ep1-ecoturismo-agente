@@ -1,9 +1,9 @@
 # agents.md — Memoria de decisiones y avance del semestre
 
-**Proyecto:** ep1-ecoturismo-agente
-**Curso:** ISY0101 Ingeniería de Soluciones con IA — Evaluación Parcial 1 (30%)
+**Proyecto:** ep1-ecoturismo-agente (entregable EP2)
+**Curso:** ISY0101 Ingeniería de Soluciones con IA — Evaluación Parcial 2 (35%)
 **GitHub:** https://github.com/beibanezv
-**Última actualización:** 2026-09-10
+**Última actualización:** 2026-10-19
 
 > Memoria técnica del proyecto. Se actualiza en cada sesión para preservar
 > decisiones, tradeoffs y avance entre entregas. Sirve de bitácora para el
@@ -35,6 +35,10 @@
 | D8 | Orquestación | Loop razonamiento-acción propio (sin LangGraph/CrewAI) | Control total del logging de trazabilidad (requisito del encargo); la pauta pide mostrar el loop explícito | LangGraph (visto en curso; capa extra innecesaria para 1 agente) |
 | D9 | Interfaz demo | CLI + notebook + Streamlit `app.py` (solo demo) | La pauta no exige UI; Streamlit es formulario delgado sobre `planificar()` con los 2 casos del guion (PAQ-001 sin conflicto, PAQ-002→PAQ-009), modo `--falso` por defecto | Solo CLI |
 | D10 | LangChain / LangSmith | `ClienteLangChain` (ChatGroq vía langchain-groq) por defecto + `agent/observabilidad.py` activo | Mismo contrato `completar()`; `planificar()` con `@traceable`; tracing al proyecto `ep1-ecoturismo` si hay `LANGSMITH_API_KEY` en `.env`, si no es no-op; tests/evals con tracing apagado | LangGraph / tracing obligatorio |
+| D11 | Puerta fuera de dominio | Si la distancia top-1 de Chroma > 0,55, responde fuera de ámbito sin tools ni LLM | Evita alucinaciones y gasto; calibrado con 12 consultas válidas ≤0,38 y 6 ajenas ≥0,72 | Clasificador LLM aparte |
+| D12 | Memoria EP2 | Buffer JSON de 20 turnos por sesión + colección Chroma `memoria` con recuperación semántica filtrada por sesión | Cubre IE3/IE4: continuidad y recuperación de contexto; sin sesión no guarda | Solo buffer JSON (sin recuperación semántica) |
+| D13 | Tool de escritura | `tools/reserva.py`: `crear_reserva()` valida paquete y fecha ISO y escribe `data/reservas/*.json` | Completa la tríada consulta/escritura/razonamiento con efecto verificable | Solo tools de lectura |
+| D14 | Frameworks EP2 | LangGraph de 2 nodos (`planificar` → `reservar?`) + CrewAI opt-in (Consultor de verificación → Redactor de itinerarios) | IE2/IE5: orquestación explícita y plan priorizado; el ciclo RAG/tools/memoria permanece determinista dentro de `planificar` | Solo loop propio (D8), sin framework |
 
 Convencion de commits: mensajes simples y en espanol durante todo el semestre.
 
@@ -178,7 +182,7 @@ ep1-ecoturismo-agente/
 
 - **2026-09-11 (2)** — Puerta fuera-de-dominio (D11): Fragmento.score con distancias de Chroma; si el top-1 > 0,55 se redirige al ambito sin quemar tools ni LLM (evento fuera_de_dominio en trace). Calibrado: 12 validas <= 0,38, 6 ajenas >= 0,72. Regla 7 de respaldo en el prompt. main.py con stdout UTF-8 (Windows). Tests nuevos (test_dominio.py): 16/16. Evals 12/12.
 
-## 8. EP2 (P0 completado 2026-10-06)
+## 8. EP2 (cerrado 2026-10-19)
 
 - **D12 Memoria (IE3/IE4):** `agent/memoria.py` — corto plazo buffer JSON
   `memoria/sesiones.json` (20 turnos/sesion) + largo plazo colección Chroma
@@ -191,9 +195,9 @@ ep1-ecoturismo-agente/
   paquete + fecha ISO y escribe `data/reservas/*.json`. Completa la tríada
   consulta/escritura/razonamiento. Tests: OK + rechazo de datos malos.
 - **D14 Frameworks (IE2/IE5):** `agent/orquestacion.py` — LangGraph
-  (`build_grafo`: recordar → planificar → decidir/reservar → responder) con
-  plan explícito priorizado (verificar paquete → temporada → senderos →
-  clima → guía → confirmar), + CrewAI (`build_crew`: Investigador/Planificador
+  (`build_grafo`: `planificar` → `reservar?`; el plan priorizado, la memoria
+  y el ciclo RAG/tools viven dentro del nodo `planificar`) + CrewAI opt-in
+  (`crear_crew`: Consultor de verificación → Redactor de itinerarios,
   secuencial, lazy import, `groq/` vía LiteLLM, `LLM_GROQ_NOVERIFY_SSL=1` por
   falta de CA en sandbox). Tests `test_orquestacion.py` 4/4: plan, grafo,
   grafo+reserva, crew-sin-key-omitido.
@@ -208,10 +212,13 @@ ep1-ecoturismo-agente/
   + métricas. Evidencia demo: 2do turno cita `memoria:demo1` como fuente y
   registra `data/reservas/PAQ-001_..._Ana.json`. `.gitignore`: +`memoria/`,
   +`data/reservas/` (artefactos generados).
-- **Pendiente EP2:** D12-D14 en tabla (IE8).
-- **2026-10-06 (3)** — Informe EP2 borrador (IE9/IE10, NO cerrado): script
-  `scripts/gen_informe_ep2.py` genera `docs/EP2_ISY0101_Informe.docx` (portada +
-  5 secciones A-G, 3 tablas, Figura 1 orquestacion Pillow
-  `docs/figura2_orquestacion.png`, 8 refs APA; ~740 palabras, bajo el maximo
-  de 5 pags) con placeholders [Integrante 1/2] y [Docente] pendientes.
-  Estado: borrador para revision del equipo, se esperan cambios tras probar.
+- **D12-D14 en tabla §2 (IE8):** agregadas el 2026-10-19; corregidas las
+  descripciones de grafo (2 nodos) y roles CrewAI (Consultor/Redactor).
+- **2026-10-19 — Informe EP2 cerrado (IE9/IE10):** `scripts/gen_informe_ep2.py`
+  genera `docs/EP2_ISY0101_Informe.docx` y `scripts/gen_informe_ep2_pdf.py`
+  el PDF (4 págs, Letter, APA 7, 2 figuras, 4 tablas, 8 refs). Figuras:
+  `docs/figura-1-arquitectura.png` y `docs/figura-2-adaptacion.png`.
+  Evidencia: `docs/evidencia-acto1.txt`, `docs/evidencia-acto2.txt` y
+  `docs/evidencia-memoria-reserva.txt`. Verificado: pytest 25/25, evals 12/12.
+  Placeholders [Nombre 1/2], [Sección] y [Docente] pendientes de completar
+  antes de subir a AVA.

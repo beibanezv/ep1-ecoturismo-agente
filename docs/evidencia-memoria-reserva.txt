@@ -1,0 +1,51 @@
+# Evidencia memoria + reserva - sesion demo-ep2 (ClienteFalso)
+# Turno 1: uv run python main.py "kayak suave para principiantes en Chiloe" --fecha 2026-12-08 --sesion demo-ep2 --reservar --cliente Ana --falso --pasos
+# Turno 2: uv run python main.py "kayak tranquilo en Chiloe para principiantes" --fecha 2026-12-08 --sesion demo-ep2 --falso --pasos
+# Resultado: turno 1 reserva PAQ-001; turno 2 recupera 1 recuerdo y cita memoria:demo-ep2.
+
+=== TURNO 1 ===
+Consulta: kayak suave para principiantes en Chiloe
+Fecha del viaje: 2026-12-08
+LLM: ClienteFalso
+
+Reserva registrada: PAQ-001 (Kayak en el archipiélago de Chiloé) el 2026-12-08 para Ana (reservas.json (escritura)).
+--- RESPUESTA ---
+(respuesta simulada) Itinerario propuesto a partir del contexto recuperado: recomiendo la alternativa descrita en [F1]. [F1] [F2] [F3] [F4] [F5] [T1] [T2] [T3]
+
+Paquete final:     PAQ-001
+Replanificado:     no
+Conflictos:        sin conflictos
+Fuentes citadas:   PAQ-001, PAQ-007, PAQ-005, PAQ-003, trail_status.json (simulada), open-meteo.com, guias_roster.json (interno)
+Trace:             logs\trace.jsonl
+
+--- TRAZABILIDAD (trace.jsonl) ---
+[01] consulta | texto=kayak suave para principiantes en Chiloe | fecha=2026-12-08 | sesion_id=demo-ep2
+[02] memoria | sesion_id=demo-ep2 | turnos_previos=0 | recuerdos=0
+[03] recuperacion | paquete_ids=['PAQ-001', 'PAQ-007', 'PAQ-005', 'PAQ-001', 'PAQ-003'] | n_fragmentos=5
+[04] herramienta | herramienta=estado_sendero | entrada=senda-costa-lemuy | salida=abierto
+[05] herramienta | herramienta=pronostico_clima | entrada={'region': 'Los Lagos', 'fecha': '2026-12-08'} | salida=no disponible: Fecha fuera del rango de pronostico (Open-Meteo cubre ~16 dias hacia adelante)
+[06] herramienta | herramienta=consultar_guia | entrada=GUI-001 | salida=True
+[07] respuesta_final | paquete_id=PAQ-001 | replanificado=False | conflicto=False | detalle_conflicto=sin conflictos | fuentes_citadas=['PAQ-001', 'PAQ-007', 'PAQ-005', 'PAQ-003', 'trail_status.json (simulada)', 'open-meteo.com', 'guias_roster.json (interno)'] | modelo=cliente-falso
+
+=== TURNO 2 ===
+Consulta: kayak tranquilo en Chiloe para principiantes
+Fecha del viaje: 2026-12-08
+LLM: ClienteFalso
+
+--- RESPUESTA ---
+(respuesta simulada) Itinerario propuesto a partir del contexto recuperado: recomiendo la alternativa descrita en [F1]. [F1] [F2] [F3] [F4] [F5] [T1] [T2] [T3] [T4]
+
+Paquete final:     PAQ-001
+Replanificado:     no
+Conflictos:        sin conflictos
+Fuentes citadas:   PAQ-001, PAQ-007, PAQ-005, PAQ-004, memoria:demo-ep2, trail_status.json (simulada), open-meteo.com, guias_roster.json (interno)
+Trace:             logs\trace.jsonl
+
+--- TRAZABILIDAD (trace.jsonl) ---
+[01] consulta | texto=kayak tranquilo en Chiloe para principiantes | fecha=2026-12-08 | sesion_id=demo-ep2
+[02] memoria | sesion_id=demo-ep2 | turnos_previos=1 | recuerdos=1
+[03] recuperacion | paquete_ids=['PAQ-001', 'PAQ-007', 'PAQ-001', 'PAQ-005', 'PAQ-004'] | n_fragmentos=5
+[04] herramienta | herramienta=estado_sendero | entrada=senda-costa-lemuy | salida=abierto
+[05] herramienta | herramienta=pronostico_clima | entrada={'region': 'Los Lagos', 'fecha': '2026-12-08'} | salida=no disponible: Fecha fuera del rango de pronostico (Open-Meteo cubre ~16 dias hacia adelante)
+[06] herramienta | herramienta=consultar_guia | entrada=GUI-001 | salida=True
+[07] respuesta_final | paquete_id=PAQ-001 | replanificado=False | conflicto=False | detalle_conflicto=sin conflictos | fuentes_citadas=['PAQ-001', 'PAQ-007', 'PAQ-005', 'PAQ-004', 'memoria:demo-ep2', 'trail_status.json (simulada)', 'open-meteo.com', 'guias_roster.json (interno)'] | modelo=cliente-falso

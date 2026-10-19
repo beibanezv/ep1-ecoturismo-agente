@@ -1,0 +1,37 @@
+# Evidencia acto 2 - replanificacion por guia no disponible (ClienteFalso)
+# Comando: uv run python main.py "observacion de ballenas en el corcovado con guia biologo" --fecha 2027-01-09 --pasos --falso
+# Resultado: PAQ-005 -> PAQ-003, conflicto de guia y traza completa.
+
+Consulta: observacion de ballenas en el corcovado con guia biologo
+Fecha del viaje: 2027-01-09
+LLM: ClienteFalso
+
+--- RESPUESTA ---
+(respuesta simulada) Itinerario propuesto a partir del contexto recuperado: recomiendo la alternativa descrita en [F1]. [F1] [T1] [T2] [T3] [T4]
+
+Paquete original:  PAQ-005
+Paquete final:     PAQ-003
+Replanificado:     si
+Conflictos:        guia no disponible: Ignacio Bahamonde sin agenda para 2027-01-09
+Fuentes citadas:   PAQ-003, trail_status.json (simulada), guias_roster.json (interno), open-meteo.com
+Trace:             logs\trace.jsonl
+
+--- TRAZABILIDAD (trace.jsonl) ---
+[01] consulta | texto=observacion de ballenas en el corcovado con guia biologo | fecha=2027-01-09 | sesion_id=None
+[02] recuperacion | paquete_ids=['PAQ-005', 'PAQ-005', 'PAQ-006', 'PAQ-003', 'PAQ-003'] | n_fragmentos=5
+[03] herramienta | herramienta=estado_sendero | entrada=senda-costera-punihuil | salida=precaucion
+[04] herramienta | herramienta=pronostico_clima | entrada={'region': 'Los Lagos', 'fecha': '2027-01-09'} | salida=no disponible: Fecha fuera del rango de pronostico (Open-Meteo cubre ~16 dias hacia adelante)
+[05] herramienta | herramienta=consultar_guia | entrada=GUI-005 | salida=False
+[06] replan_inicio | origen=PAQ-005 | motivo=guia no disponible: Ignacio Bahamonde sin agenda para 2027-01-09 | k=8
+[07] recuperacion | paquete_ids=['PAQ-005', 'PAQ-005', 'PAQ-006', 'PAQ-003', 'PAQ-003', 'PAQ-009', 'PAQ-004', 'PAQ-006'] | n_fragmentos=8 | contexto=replan
+[08] herramienta | herramienta=estado_sendero | entrada=senda-arucarias-llaima | salida=cerrado | contexto=replan
+[09] herramienta | herramienta=estado_sendero | entrada=senda-sierra-nevada | salida=abierto | contexto=replan
+[10] herramienta | herramienta=consultar_guia | entrada=GUI-004 | salida=False | contexto=replan
+[11] herramienta | herramienta=pronostico_clima | entrada={'region': 'Araucanía', 'fecha': '2027-01-09'} | salida=no disponible: Fecha fuera del rango de pronostico (Open-Meteo cubre ~16 dias hacia adelante) | contexto=replan
+[12] herramienta | herramienta=estado_sendero | entrada=senda-bosque-chiloe | salida=abierto | contexto=replan
+[13] herramienta | herramienta=estado_sendero | entrada=senda-costera-punihuil | salida=precaucion | contexto=replan
+[14] herramienta | herramienta=consultar_guia | entrada=GUI-003 | salida=True | contexto=replan
+[15] herramienta | herramienta=pronostico_clima | entrada={'region': 'Los Lagos', 'fecha': '2027-01-09'} | salida=no disponible: Fecha fuera del rango de pronostico (Open-Meteo cubre ~16 dias hacia adelante) | contexto=replan
+[16] replanificacion | origen=PAQ-005 | destino=PAQ-003 | motivo=guia no disponible: Ignacio Bahamonde sin agenda para 2027-01-09 | criterio=candidato viable en evaluacion 2 de 4
+[17] seleccion_final | paquete_id=PAQ-003 | conflictos_resueltos=guia no disponible: Ignacio Bahamonde sin agenda para 2027-01-09
+[18] respuesta_final | paquete_id=PAQ-003 | replanificado=True | conflicto=True | detalle_conflicto=guia no disponible: Ignacio Bahamonde sin agenda para 2027-01-09 | fuentes_citadas=['PAQ-003', 'trail_status.json (simulada)', 'guias_roster.json (interno)', 'open-meteo.com'] | modelo=cliente-falso
