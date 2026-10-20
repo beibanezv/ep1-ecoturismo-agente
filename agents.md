@@ -231,3 +231,14 @@ ep1-ecoturismo-agente/
   cursor ▌ en un `st.empty` durante `Preparar` y `Consultar`. Sin on_chunk el
   comportamiento queda idéntico (backward-compatible). Tests 28/28, evals
   12/12.
+- **2026-10-20 (3) — Paquetes de Puerto Montt:** PAQ-010 (caminata en el
+  parque Alerce Andino, 2 dias, GUI-004), PAQ-011 (kayak en la bahia de
+  Puerto Montt / isla Tenglo, 1 dia, GUI-001) y PAQ-012 (ciclismo costero
+  Puerto Montt-Cochamo, 2 dias, GUI-004). Senderos nuevos en
+  `trail_status.json` (sargazo abierto, laguna-chapo precaucion,
+  valle-cochamo abierto) y "Los Lagos" agregado a las regiones de GUI-004.
+  Prosa de PAQ-010 con "caminata" (no "trekking") para no robar el top-1 de
+  E04; verificado en vivo: Pto. Montt -> PAQ-010 (0.275), Torres del Paine
+  -> PAQ-002. Ingesta 30 docs, 5/5 verificaciones. App: tercer caso
+  "Alerce · Pto. Montt" (fecha 2026-11-03, clima Open-Meteo real). Tests
+  28/28, evals 12/12.

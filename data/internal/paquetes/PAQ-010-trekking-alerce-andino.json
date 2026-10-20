@@ -1,0 +1,17 @@
+{
+  "id": "PAQ-010",
+  "nombre": "Caminata en el parque Alerce Andino",
+  "region": "Los Lagos",
+  "tipo_actividad": "trekking",
+  "dificultad": "intermedio",
+  "dias": 2,
+  "temporada": ["octubre", "noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-004",
+  "capacidad_max": 8,
+  "precio_clp": 215000,
+  "resumen": "Dos dias de caminata suave-intermedia en el parque nacional Alerce Andino a minutos de Puerto Montt: bosques de alerce milenario, lagunas de origen glaciar y miradores sobre la bahia. Salida desde la ciudad.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Ascenso por bosque de alerces hasta la Laguna Sargazo; tarde de interpretacion ambiental", "lugar": "Parque Alerce Andino", "sendero": "senda-sargazo"},
+    {"dia": 2, "actividad": "Circuito del lago Chapo y mirador sobre la bahia de Puerto Montt; cierre en el humedal", "lugar": "Lago Chapo", "sendero": "senda-laguna-chapo"}
+  ]
+}

@@ -15,6 +15,9 @@
     {"id": "senda-traverse-quetrupillan", "nombre": "Travesía Quetrupillán", "region": "Araucanía", "estado": "precaucion", "motivo": "Nieve residual sobre 1.400m, requiere crampones", "desde": "2026-08-29"},
     {"id": "senda-ojos-caburgua", "nombre": "Senda Ojos del Caburgua", "region": "Araucanía", "estado": "abierto", "motivo": null, "desde": "2026-08-10"},
     {"id": "senda-las-cascadas-pucon", "nombre": "Sendero de las Cascadas", "region": "Araucanía", "estado": "abierto", "motivo": null, "desde": "2026-08-10"},
-    {"id": "senda-glaciar-hualpahuenu", "nombre": "Senda Glaciar Hualpahuenu", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-08-20"}
+    {"id": "senda-glaciar-hualpahuenu", "nombre": "Senda Glaciar Hualpahuenu", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-08-20"},
+    {"id": "senda-sargazo", "nombre": "Senda Laguna Sargazo", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-laguna-chapo", "nombre": "Senda Laguna Chapo", "region": "Los Lagos", "estado": "precaucion", "motivo": "Tramo de tablones resbaladizo por lluvias, avanzar con calzado adecuado", "desde": "2026-09-05"},
+    {"id": "senda-valle-cochamo", "nombre": "Senda Valle de Cochamó", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"}
   ]
 }

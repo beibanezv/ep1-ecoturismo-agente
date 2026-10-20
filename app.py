@@ -40,6 +40,12 @@ CASO_KAYAK = {
     "cliente": "Ana",
     "sesion": "demo-ep2",
 }
+CASO_ALERCE = {
+    "consulta": "trekking en el parque Alerce Andino cerca de Puerto Montt",
+    "fecha": "2026-11-03",
+    "cliente": "Ana",
+    "sesion": "demo-ep2",
+}
 
 
 def _e(valor) -> str:
@@ -331,7 +337,7 @@ def _header_html(resultado: dict | None, fake: bool) -> str:
         '<div class="intro"><p class="intro-copy">Un pedido entra como conversación; '
         "sale como un itinerario verificable, con la memoria de la sesión y una reserva "
         "trazable.</p>"
-        '<div class="intro-meta"><span>RAG · 9 paquetes</span>'
+        '<div class="intro-meta"><span>RAG · 12 paquetes</span>'
         "<span>tools · clima / sendero / guía</span>"
         "<span>memoria · corto + largo plazo</span></div></div>"
     )
@@ -608,11 +614,11 @@ with columnas[0]:
     with st.container(border=True):
         st.markdown('<p class="panel-title">SOLICITUD</p>', unsafe_allow_html=True)
         st.markdown(
-            '<p class="panel-copy">Dos casos listos para la demo. El segundo fuerza '
+            '<p class="panel-copy">Tres casos listos para la demo, con Puerto Montt como ciudad base. El segundo fuerza '
             "una verificación real de guía y una alternativa.</p>",
             unsafe_allow_html=True,
         )
-        casos = st.columns(2)
+        casos = st.columns(3)
         if casos[0].button("Ballenas · Corcovado", use_container_width=True):
             st.session_state.update(CASO_BALLENAS)
             for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
@@ -620,6 +626,11 @@ with columnas[0]:
             st.rerun()
         if casos[1].button("Kayak · Chiloé", use_container_width=True):
             st.session_state.update(CASO_KAYAK)
+            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
+                st.session_state.pop(clave, None)
+            st.rerun()
+        if casos[2].button("Alerce · Pto. Montt", use_container_width=True, help="Caso local: sendero en precaución y clima real de Puerto Montt (Open-Meteo) si la fecha está en rango."):
+            st.session_state.update(CASO_ALERCE)
             for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
                 st.session_state.pop(clave, None)
             st.rerun()

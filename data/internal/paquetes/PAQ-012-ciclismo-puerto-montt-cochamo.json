@@ -1,0 +1,17 @@
+{
+  "id": "PAQ-012",
+  "nombre": "Ciclismo costero Puerto Montt - Cochamo",
+  "region": "Los Lagos",
+  "tipo_actividad": "ciclismo",
+  "dificultad": "intermedio",
+  "dias": 2,
+  "temporada": ["noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-004",
+  "capacidad_max": 6,
+  "precio_clp": 265000,
+  "resumen": "Dos dias en bicicleta de gravel por la ruta costera entre Puerto Montt y Cochamo: vistas al estuario de Reloncavi, cuestas de bosque siempreverde y cruce en ferry por el canal. Tramos suaves con apoyo logistico.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Puerto Montt a Caleta La Arena por la costanera y la cuesta Alerce (55 km); cruce en ferry y tarde libre", "lugar": "Caleta La Arena", "sendero": null},
+    {"dia": 2, "actividad": "Caleta La Arena a Cochamo por camino costero con vistas al estuario de Reloncavi (35 km); cierre en el valle", "lugar": "Cochamo", "sendero": "senda-valle-cochamo"}
+  ]
+}

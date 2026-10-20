@@ -1,0 +1,16 @@
+{
+  "id": "PAQ-011",
+  "nombre": "Kayak en la bahia de Puerto Montt",
+  "region": "Los Lagos",
+  "tipo_actividad": "kayak",
+  "dificultad": "principiante",
+  "dias": 1,
+  "temporada": ["octubre", "noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-001",
+  "capacidad_max": 10,
+  "precio_clp": 89000,
+  "resumen": "Jornada de kayak suave en aguas protegidas de la bahia de Puerto Montt: borde costero de Angelmo, cruce a isla Tenglo y desembarco con almuerzo en la isla. Ideal para primerizos y familias.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Brief de seguridad en el muelle de Angelmo, remo hasta isla Tenglo, almuerco en la isla y retorno por el borde costero", "lugar": "Puerto Montt - Angelmo", "sendero": null}
+  ]
+}
