@@ -200,7 +200,10 @@ class AgentePlanificador:
                 modo="consulta",
                 tarea=(
                     "responder la pregunta usando solo el contexto recuperado, sin "
-                    "proponer ni reservar un paquete. Cita cada afirmacion con [F#]."
+                    "proponer ni reservar un paquete. Cita cada afirmacion con [F#]. "
+                    "Si la pregunta menciona una fecha, comparla con la temporada del "
+                    "paquete y declara de forma explicita si cae dentro o fuera de ella; "
+                    "nunca menciones meses que la persona no consulto."
                 ),
                 on_chunk=on_chunk,
             )
