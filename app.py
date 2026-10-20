@@ -7,8 +7,10 @@ el interruptor "Modo determinista" usa `ClienteFalso` y queda rotulado.
 import html
 import json
 import os
+import unicodedata
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
@@ -84,6 +86,61 @@ def _clp(valor) -> str:
         return "$" + f"{int(valor):,}".replace(",", ".")
     except Exception:
         return "—"
+
+
+# Coordenadas de los lugares del catalogo (clave en minusculas sin tildes,
+# se compara por substring contra el campo "lugar" de cada dia).
+# Orden importa: las claves mas especificas van antes.
+_COORDENADAS = [
+    ("punihuil", -41.878, -73.928),
+    ("volcan villarrica", -39.420, -71.930),
+    ("parque alerce andino", -41.474, -72.658),
+    ("lago chapo", -41.471, -72.585),
+    ("puerto montt - angelmo", -41.476, -72.945),
+    ("caleta la arena", -41.445, -72.770),
+    ("cochamo", -41.498, -72.317),
+    ("mirador base torres", -50.957, -73.318),
+    ("valle del frances", -50.980, -73.250),
+    ("torres del paine", -50.941, -73.402),
+    ("lago grey", -50.977, -73.386),
+    ("lago caburgua", -39.145, -71.988),
+    ("termas de huife", -39.133, -71.930),
+    ("isla lemuy", -42.700, -73.530),
+    ("fjord comau", -42.333, -72.417),
+    ("hornopiren", -42.037, -72.468),
+    ("golfo de corcovado", -43.588, -74.450),
+    ("conguillio", -38.364, -71.660),
+    ("quetrupillan", -39.493, -71.966),
+    ("puerto natales", -51.730, -72.505),
+    ("chonchi", -42.625, -73.770),
+    ("ancud", -41.909, -73.824),
+    ("castro", -42.480, -73.763),
+    ("pucon", -39.283, -71.954),
+    ("villarrica", -39.286, -72.228),
+]
+
+
+def _sin_tildes(texto: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", texto.lower())
+        if unicodedata.category(c) != "Mn"
+    )
+
+
+def _puntos_paquete(paquete_id: str | None) -> list[dict] | None:
+    if not paquete_id:
+        return None
+    paquete = _cargar_paquete(paquete_id)
+    if not paquete:
+        return None
+    puntos = []
+    for dia in paquete.get("itinerario", []):
+        lugar = _sin_tildes(str(dia.get("lugar", "")))
+        for clave, lat, lon in _COORDENADAS:
+            if clave in lugar:
+                puntos.append({"lat": lat, "lon": lon, "dia": dia.get("dia"), "lugar": dia.get("lugar")})
+                break
+    return puntos or None
 
 
 def _contar_lineas(ruta: str | Path) -> int:
@@ -667,6 +724,12 @@ with columnas[1]:
     with st.container(border=True):
         st.markdown('<p class="panel-title">PROPUESTA</p>', unsafe_allow_html=True)
         st.markdown(_paquete_html(resultado), unsafe_allow_html=True)
+        if resultado and resultado.get("paquete_id"):
+            puntos = _puntos_paquete(resultado["paquete_id"])
+            if puntos:
+                st.markdown('<p class="sec-label">UBICACIONES DEL ITINERARIO</p>', unsafe_allow_html=True)
+                st.map(pd.DataFrame([{"lat": p["lat"], "lon": p["lon"]} for p in puntos]))
+                st.caption(" · ".join(f'D{p["dia"]}: {p["lugar"]}' for p in puntos))
         if st.button(
             "Registrar reserva",
             use_container_width=True,
