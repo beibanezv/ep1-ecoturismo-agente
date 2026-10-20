@@ -242,3 +242,12 @@ ep1-ecoturismo-agente/
   -> PAQ-002. Ingesta 30 docs, 5/5 verificaciones. App: tercer caso
   "Alerce · Pto. Montt" (fecha 2026-11-03, clima Open-Meteo real). Tests
   28/28, evals 12/12.
+- **2026-10-20 (4) — Mapa de ubicaciones (rama feature/mapa-puntos):**
+  `app.py` agrega `_COORDENADAS` (~25 lugares con lat/lon) y `_puntos_paquete`
+  (matching por substring sin tildes con `unicodedata`, orden especifico antes
+  que generico); la propuesta muestra `st.map` con los puntos del itinerario +
+  leyenda "D1: lugar · D2: ..." solo si hay puntos mapeables (determinista,
+  sin decision del LLM). Verificado en navegador headless con Playwright
+  (modo determinista, caso Alerce): seccion UBICACIONES DEL ITINERARIO y 2
+  marcadores (Alerce Andino, Lago Chapo). Commit c3c371c fusionado a main
+  (019fd59).
