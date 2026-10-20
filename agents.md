@@ -32,7 +32,7 @@
 | D6 | Repos | Dos repos independientes | Superficie común ~100 líneas (`llm_client` + logger); entrega académica es por repo | Paquete `shared/`, monorepo |
 | D7 | Nombres | `ep1-ecoturismo-agente` | Distintivo en GitHub beibanezv (decenas de archivos similares); describe la función (replanificador) | `EP1-Turismo` |
 | D8 | Orquestación EP1 | Loop razonamiento-acción propio (sin LangGraph/CrewAI) | Control total del logging de trazabilidad (requisito del encargo); la pauta EP1 pide mostrar el loop explícito | LangGraph (visto en curso; capa extra innecesaria para 1 agente). **Superada por D14 en EP2** |
-| D9 | Interfaz demo | CLI + notebook + Streamlit `app.py` (solo demo) | La pauta no exige UI; Streamlit es formulario delgado sobre `planificar()` con los 2 casos del guion (PAQ-001 sin conflicto, PAQ-002→PAQ-009), modo `--falso` por defecto | Solo CLI |
+| D9 | Interfaz demo | CLI + notebook + Streamlit `app.py` (Mesa de Viaje EP2) | La pauta no exige UI; Streamlit es la interfaz EP2 sobre `planificar()`: Groq real por defecto, toggle determinista explícito, memoria, conflicto, traza y reserva; CLI queda como respaldo | Solo CLI |
 | D10 | LangChain / LangSmith | `ClienteLangChain` (ChatGroq vía langchain-groq) por defecto + `agent/observabilidad.py` activo | Mismo contrato `completar()`; `planificar()` con `@traceable`; tracing al proyecto `ep1-ecoturismo` si hay `LANGSMITH_API_KEY` en `.env`, si no es no-op; tests/evals con tracing apagado | LangGraph / tracing obligatorio |
 | D11 | Puerta fuera de dominio | Si la distancia top-1 de Chroma > 0,55, responde fuera de ámbito sin tools ni LLM | Evita alucinaciones y gasto; calibrado con 12 consultas válidas ≤0,38 y 6 ajenas ≥0,72 | Clasificador LLM aparte |
 | D12 | Memoria EP2 | Buffer JSON de 20 turnos por sesión + colección Chroma `memoria` con recuperación semántica filtrada por sesión | Cubre IE3/IE4: continuidad y recuperación de contexto; sin sesión no guarda | Solo buffer JSON (sin recuperación semántica) |
@@ -77,7 +77,7 @@ ep1-ecoturismo-agente/
 │   ├── guia_disponibilidad.py roster interno como tool [T#]
 │   └── replanner.py           elige alternativa ante conflicto
 ├── main.py                    CLI: pedido cliente → itinerario justificado
-├── app.py                     Streamlit demo (2 casos del guion, modo falso por defecto)
+├── app.py                     Streamlit Mesa de Viaje EP2 (Groq real por defecto)
 ├── tests/
 │   ├── eval_dataset.json      12 consultas con resultado esperado
 │   └── eval_agent.py          corre evals y reporta % de aciertos
