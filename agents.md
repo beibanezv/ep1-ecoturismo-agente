@@ -34,7 +34,7 @@
 | D8 | Orquestación EP1 | Loop razonamiento-acción propio (sin LangGraph/CrewAI) | Control total del logging de trazabilidad (requisito del encargo); la pauta EP1 pide mostrar el loop explícito | LangGraph (visto en curso; capa extra innecesaria para 1 agente). **Superada por D14 en EP2** |
 | D9 | Interfaz demo | CLI + notebook + Streamlit `app.py` (Mesa de Viaje EP2) | La pauta no exige UI; Streamlit es la interfaz EP2 sobre `planificar()`: Groq real por defecto, toggle determinista explícito, memoria, conflicto, traza y reserva; CLI queda como respaldo | Solo CLI |
 | D10 | LangChain / LangSmith | `ClienteLangChain` (ChatGroq vía langchain-groq) por defecto + `agent/observabilidad.py` activo | Mismo contrato `completar()`; `planificar()` con `@traceable`; tracing al proyecto `ep1-ecoturismo` si hay `LANGSMITH_API_KEY` en `.env`, si no es no-op; tests/evals con tracing apagado | LangGraph / tracing obligatorio |
-| D11 | Puerta fuera de dominio | Si la distancia top-1 de Chroma > 0,55, responde fuera de ámbito sin tools ni LLM | Evita alucinaciones y gasto; calibrado con 12 consultas válidas ≤0,38 y 6 ajenas ≥0,72 | Clasificador LLM aparte |
+| D11 | Puerta fuera de dominio | Si la distancia top-1 de Chroma > 0,55, responde fuera de ámbito sin tools ni LLM. **Complemento (2026-10-20):** la puerta es *temática*; la *cobertura geográfica* (sur de Chile) se exige con la regla 8 del prompt (y regla 7 en modo consulta), y el top-1 del RAG queda vetado si el LLM responde la negación honesta exacta de la regla 3 (sin paquete, sin reserva) | Evita alucinaciones y gasto; calibrado con 12 consultas válidas ≤0,38 y 6 ajenas ≥0,72. Caso límite detectado en demo: "kayak viña del mar" comparte actividad con el corpus (score 0,33) y pasaba la puerta con paquete de otra región | Clasificador LLM aparte |
 | D12 | Memoria EP2 | Buffer JSON de 20 turnos por sesión + colección Chroma `memoria` con recuperación semántica filtrada por sesión | Cubre IE3/IE4: continuidad y recuperación de contexto; sin sesión no guarda | Solo buffer JSON (sin recuperación semántica) |
 | D13 | Tool de escritura | `tools/reserva.py`: `crear_reserva()` valida paquete y fecha ISO y escribe `data/reservas/*.json` | Completa la tríada consulta/escritura/razonamiento con efecto verificable | Solo tools de lectura |
 | D14 | Frameworks EP2 | LangGraph de 2 nodos (`planificar` → `reservar?`) + CrewAI opt-in (Consultor de verificación → Redactor de itinerarios) | IE2/IE5: orquestación explícita y plan priorizado; el ciclo RAG/tools/memoria permanece determinista dentro de `planificar` | Solo loop propio (D8), sin framework |
@@ -251,3 +251,16 @@ ep1-ecoturismo-agente/
   (modo determinista, caso Alerce): seccion UBICACIONES DEL ITINERARIO y 2
   marcadores (Alerce Andino, Lago Chapo). Commit c3c371c fusionado a main
   (019fd59).
+- **2026-10-20 (5) — Cobertura geográfica (bug "kayak viña del mar"):** la
+  puerta D11 es temática y consultas con actividad válida pero destino no
+  cubierto (Viña del Mar, Valparaíso) pasaban con score ~0,33 y el loop
+  devolvía el top-1 del RAG como paquete final (`paquete_id =
+  fragmentos[0].fuente`, el LLM no podía vetarlo). Arreglo mínimo en dos
+  capas: (1) regla 8 en `SISTEMA_BASE` y regla 7 en `SISTEMA_CONSULTA`:
+  agencia opera SOLO en el sur de Chile, destino fuera de cobertura → regla
+  3/4 de negación honesta; (2) `reasoning_loop` ahora honra esa negación:
+  si la respuesta contiene `FRASE_SIN_DATOS` (nueva constante en
+  `prompts.py`), `paquete_id=None` (sin propuesta ni reserva). `SISTEMA_REPLAN`
+  aclara que la regla 8 no aplica en replan (alternativa ya validada).
+  Tests nuevos en `test_dominio.py` (regla en prompts + veto del top-1):
+  30/30, evals 12/12.
