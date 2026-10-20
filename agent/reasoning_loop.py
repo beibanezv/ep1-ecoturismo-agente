@@ -90,7 +90,9 @@ class AgentePlanificador:
 
     def _extraer_fuentes(self, respuesta: str, fragmentos: list[Fragmento], herramientas: list) -> list[str]:
         fuentes: list[str] = []
-        for letra, numero in REGEX_CITAS.findall(respuesta):
+        # Groq a veces inserta caracteres de ancho cero dentro de [T1]/[F1].
+        limpia = re.sub(r"[\u200b\u200c\u200d\ufeff]", "", respuesta)
+        for letra, numero in REGEX_CITAS.findall(limpia):
             n = int(numero)
             if letra == "F" and 1 <= n <= len(fragmentos):
                 fuente = fragmentos[n - 1].fuente
