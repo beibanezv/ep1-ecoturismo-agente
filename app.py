@@ -349,14 +349,14 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
     llm = ClienteFalso() if fake else ClienteLangChain()
     agente = AgentePlanificador(llm=llm, trazador=Trazador())
     live = st.empty()
-    acumulado = ""
+    estado = []
     try:
         with st.spinner("Recuperando paquetes, verificando senderos, clima y guía..."):
             respuesta = agente.planificar(
                 consulta.strip(),
                 fecha=fecha.strip() or None,
                 sesion_id=sesion.strip() or None,
-                on_chunk=lambda t: live.markdown((acumulado := acumulado + t) + "▌"),
+                on_chunk=lambda t: (estado.append(t), live.markdown("".join(estado) + "▌")),
             )
     except ValueError as exc:
         st.error(f"Revisa la fecha: {exc}")
@@ -396,7 +396,7 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
     llm = ClienteFalso() if fake else ClienteLangChain()
     agente = AgentePlanificador(llm=llm, trazador=Trazador())
     live = st.empty()
-    acumulado = ""
+    estado = []
     try:
         with st.spinner("Consultando paquetes, memoria y fuentes internas..."):
             respuesta = agente.planificar(
@@ -404,7 +404,7 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
                 fecha=fecha.strip() or None,
                 sesion_id=sesion.strip() or None,
                 modo="consulta",
-                on_chunk=lambda t: live.markdown((acumulado := acumulado + t) + "▌"),
+                on_chunk=lambda t: (estado.append(t), live.markdown("".join(estado) + "▌")),
             )
     except ValueError as exc:
         st.error(f"Revisa la fecha: {exc}")
