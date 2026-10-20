@@ -32,7 +32,7 @@ GRIS_CLARO = (242, 242, 242)
 
 TITULO = "Agente de itinerarios de ecoturismo con memoria, planificación y orquestación"
 SUBTITULO = "ISY0101 Ingeniería de Soluciones con IA · Evaluación Parcial 2 (35%)"
-META = ("[Nombre 1] y [Nombre 2]  ·  Sección: [Sección]  ·  Docente: [Docente]  ·  "
+META = ("Benjamín Ibáñez  ·  Sección: 001D  ·  Docente: Giocrisrai Godoy Bonillo  ·  "
         "19 de octubre de 2026")
 REPO = "Repositorio: https://github.com/beibanezv/ep1-ecoturismo-agente"
 
