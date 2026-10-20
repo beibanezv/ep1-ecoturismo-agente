@@ -372,9 +372,47 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
         "replanificado": respuesta.replanificado,
         "modelo": "ClienteFalso (sin Groq)" if fake else getattr(llm, "modelo", type(llm).__name__),
         "trace": respuesta.archivo_trace,
+        "modo": respuesta.modo,
     }
     st.session_state["trace"] = _leer_trace(respuesta.archivo_trace, previas)
     st.session_state["reserva"] = None
+    st.session_state.pop("consulta_resultado", None)
+    st.rerun()
+
+
+def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) -> None:
+    if not consulta.strip():
+        st.error("Escribe una consulta antes de preguntar.")
+        return
+    if not fake and not os.getenv("GROQ_API_KEY"):
+        st.error("Falta GROQ_API_KEY en .env. Activa el modo determinista o configura la clave.")
+        return
+    archivo_trace = RAIZ / "logs" / "trace.jsonl"
+    previas = _contar_lineas(archivo_trace)
+    llm = ClienteFalso() if fake else ClienteLangChain()
+    agente = AgentePlanificador(llm=llm, trazador=Trazador())
+    try:
+        with st.spinner("Consultando paquetes, memoria y fuentes internas..."):
+            respuesta = agente.planificar(
+                consulta.strip(),
+                fecha=fecha.strip() or None,
+                sesion_id=sesion.strip() or None,
+                modo="consulta",
+            )
+    except ValueError as exc:
+        st.error(f"Revisa la fecha: {exc}")
+        return
+    except Exception as exc:
+        st.error(f"No se pudo responder la consulta: {exc}")
+        return
+
+    st.session_state["consulta_resultado"] = {
+        "texto": respuesta.texto,
+        "fuera_de_dominio": respuesta.detalle_conflicto == "fuera_de_dominio",
+        "fuentes": respuesta.fuentes_citadas,
+        "modelo": "ClienteFalso (sin Groq)" if fake else getattr(llm, "modelo", type(llm).__name__),
+        "trace": _leer_trace(respuesta.archivo_trace, previas),
+    }
     st.rerun()
 
 
@@ -553,6 +591,7 @@ header_slot = st.empty()
 st.markdown('<p class="hint">La propuesta se arma con RAG + tools; si algo falla, el agente replanifica y deja el conflicto visible.</p>', unsafe_allow_html=True)
 
 resultado = st.session_state.get("resultado")
+consulta_resultado = st.session_state.get("consulta_resultado")
 trace = st.session_state.get("trace", [])
 reserva = st.session_state.get("reserva")
 
@@ -568,12 +607,12 @@ with columnas[0]:
         casos = st.columns(2)
         if casos[0].button("Ballenas · Corcovado", use_container_width=True):
             st.session_state.update(CASO_BALLENAS)
-            for clave in ("resultado", "trace", "reserva"):
+            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
                 st.session_state.pop(clave, None)
             st.rerun()
         if casos[1].button("Kayak · Chiloé", use_container_width=True):
             st.session_state.update(CASO_KAYAK)
-            for clave in ("resultado", "trace", "reserva"):
+            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
                 st.session_state.pop(clave, None)
             st.rerun()
 
@@ -591,8 +630,17 @@ with columnas[0]:
         )
         if fake:
             st.markdown('<span class="chip" style="color:var(--ochre);border-color:rgba(138,90,31,.45)">SIN GROQ</span>', unsafe_allow_html=True)
-        if st.button("Preparar itinerario", type="primary", use_container_width=True):
-            _ejecutar(consulta, fecha, cliente, sesion, fake)
+        botones = st.columns(2)
+        with botones[0]:
+            if st.button("Preparar itinerario", type="primary", use_container_width=True):
+                _ejecutar(consulta, fecha, cliente, sesion, fake)
+        with botones[1]:
+            if st.button(
+                "Consultar",
+                use_container_width=True,
+                help="Responde una duda con RAG y memoria. No arma itinerario ni reserva.",
+            ):
+                _consultar(consulta, fecha, cliente, sesion, fake)
 
 header_slot.markdown(_header_html(resultado, fake), unsafe_allow_html=True)
 
@@ -615,6 +663,17 @@ with columnas[1]:
                 unsafe_allow_html=True,
             )
             st.caption(f"Archivo: {Path(reserva['ruta']).name}")
+
+if consulta_resultado:
+    with st.container(border=True):
+        st.markdown('<p class="panel-title">CONSULTA</p>', unsafe_allow_html=True)
+        if consulta_resultado.get("fuera_de_dominio"):
+            st.warning(consulta_resultado["texto"])
+        else:
+            st.markdown(consulta_resultado["texto"])
+            if consulta_resultado.get("fuentes"):
+                st.caption("Fuentes: " + ", ".join(consulta_resultado["fuentes"]))
+        st.caption(f"Modelo: {consulta_resultado.get('modelo', '—')}")
 
 if resultado:
     texto = resultado.get("texto", "Sin respuesta.")

@@ -18,6 +18,18 @@ SISTEMA_REPLAN = """\
 8. Explica en una o dos frases por que se descarto el paquete original (conflicto detectado) y cita el paquete alternativo con [F#] y las verificaciones con [T#].
 """
 
+SISTEMA_CONSULTA = """\
+Eres el agente de consultas de una agencia boutique de ecoturismo en el sur de Chile.
+
+Reglas:
+1. Responde SOLO con informacion del CONTEXTO RECUPERADO. No inventes paquetes, precios, fechas, senderos ni guias.
+2. Cita cada afirmacion factual con el marcador del fragmento fuente, en formato [F1], [F2], etc. Sin cita = sin afirmacion.
+3. No propongas un itinerario ni reserves: este modo solo responde la duda del cliente.
+4. Si el contexto no basta para responder, di exactamente: "No tengo informacion suficiente en la base de conocimiento interna" y explica que dato falta.
+5. Escribe en espanol, tono profesional y cercano, maximo 200 palabras.
+6. Si hay RESULTADOS DE HERRAMIENTAS EXTERNAS ([T1], [T2], etc.), usalos para responder y cita la fuente.
+"""
+
 PLANTILLA_USUARIO = """\
 CONTEXTO RECUPERADO:
 {bloque_contexto}
@@ -25,11 +37,16 @@ CONTEXTO RECUPERADO:
 PEDIDO DEL CLIENTE:
 {consulta}
 
-Tu tarea: proponer el paquete mas adecuado (o responder la pregunta) citando los fragmentos que fundamenten cada decision. Si ningun fragmento calza, aplica la regla 3.
+Tu tarea: {tarea}
 """
 
 
-def armar_usuario(consulta: str, fragmentos: list, resultados_tools: list | None = None) -> str:
+def armar_usuario(
+    consulta: str,
+    fragmentos: list,
+    resultados_tools: list | None = None,
+    tarea: str | None = None,
+) -> str:
     lineas = []
     for i, f in enumerate(fragmentos, start=1):
         lineas.append(f"[F{i}] (fuente: {f.fuente}, tipo: {f.tipo})\n{f.texto}")
@@ -41,6 +58,13 @@ def armar_usuario(consulta: str, fragmentos: list, resultados_tools: list | None
             for i, (fuente, texto) in enumerate(resultados_tools, start=1)
         ]
         bloque_tools = "RESULTADOS DE HERRAMIENTAS EXTERNAS:\n" + "\n\n".join(partes) + "\n"
+    tarea = tarea or (
+        "proponer el paquete mas adecuado (o responder la pregunta) citando los "
+        "fragmentos que fundamenten cada decision. Si ningun fragmento calza, aplica la regla 3."
+    )
     return PLANTILLA_USUARIO.format(
-        bloque_contexto=bloque, bloque_herramientas=bloque_tools, consulta=consulta
+        bloque_contexto=bloque,
+        bloque_herramientas=bloque_tools,
+        consulta=consulta,
+        tarea=tarea,
     )

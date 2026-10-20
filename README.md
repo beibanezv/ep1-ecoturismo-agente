@@ -104,6 +104,11 @@ toggle `Determinista` activa `ClienteFalso` y muestra `DETERMINISTA · SIN GROQ`
 La interfaz sí incluye sesión, memoria, conflicto, traza y reserva, y reutiliza
 `AgentePlanificador.planificar` y `crear_reserva`.
 
+El botón **Consultar** usa `planificar(..., modo="consulta")`: responde la duda
+con RAG y memoria, sin elegir paquete ni reservar. Si la consulta está fuera del
+ámbito de ecoturismo, muestra el mismo rechazo explícito con ejemplos, sin
+gastar LLM.
+
 Flujo Ballenas: caso rápido → **Preparar itinerario** → PAQ-005 → PAQ-003 con
 conflicto de guía visible. Flujo Kayak: caso rápido → PAQ-001 → **Registrar
 reserva**. Ejecuta `uv run python scripts/reset_demo.py` antes y después de la
@@ -114,9 +119,9 @@ Cuaderno con ejemplos paso a paso: `notebooks/demo.ipynb`.
 
 ## Pruebas
 
-- 26 pruebas automatizadas (`tests/`), 26/26 en esta máquina (2026-10-19):
-  RAG y replanificación, memoria y reserva, grafo LangGraph y construcción del
-  crew CrewAI (sin `kickoff`). Requieren `chroma_db/` y red para Open-Meteo.
+- 28 pruebas automatizadas (`tests/`), 28/28 en esta máquina (2026-10-20):
+  RAG y replanificación, memoria y reserva, grafo LangGraph, construcción del
+  crew CrewAI (sin `kickoff`) y modo consulta. Requieren `chroma_db/` y red para Open-Meteo.
 - 12 casos de evaluación (`tests/eval_dataset.json`): sin conflicto,
   replanificación por sendero/clima/guía/temporada, casos sin alternativa en el
   top-8 recuperado y citas. Resultado: 12/12.

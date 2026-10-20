@@ -14,7 +14,7 @@ from pathlib import Path
 from agent.llm_client import ClienteGroq, ClienteLLM
 from agent.memoria import MemoriaAgente
 from agent.observabilidad import traceable
-from agent.prompts import SISTEMA_BASE, SISTEMA_REPLAN, armar_usuario
+from agent.prompts import SISTEMA_BASE, SISTEMA_CONSULTA, SISTEMA_REPLAN, armar_usuario
 from agent.retriever import Fragmento, Recuperador
 from agent.trace import Trazador
 from tools.guia_disponibilidad import NOMBRE_FUENTE as FUENTE_GUIAS
@@ -36,11 +36,10 @@ REGEX_CITAS = re.compile(r"\[(F|T)(\d+)\]")
 UMBRAL_FUERA_DE_DOMINIO = 0.55
 
 TEXTO_FUERA_DE_DOMINIO = (
-    "Soy el asistente de itinerarios de nuestra agencia boutique de "
-    "ecoturismo en el sur de Chile y solo puedo ayudar con viajes: kayak, "
-    "trekking, ciclismo, observacion de fauna y actividades afines. "
-    "Por ejemplo: 'kayak suave para principiantes en Chiloe' o 'trekking "
-    "exigente en Torres del Paine'. Reformula tu pedido dentro de ese ambito."
+    "Solo puedo ayudar con itinerarios de ecoturismo en el sur de Chile "
+    "(kayak, trekking, ciclismo, fauna). No puedo responder consultas fuera de "
+    "ese alcance. Prueba con: '¿Que paquetes hay para kayak?', "
+    "'¿Que incluye PAQ-003?', '¿Tienen alternativa si el sendero esta cerrado?'."
 )
 
 
@@ -54,6 +53,7 @@ class PlanRespuesta:
     archivo_trace: str = ""
     replanificado: bool = False
     paquete_original_id: str | None = None
+    modo: str = "plan"
 
 
 class AgentePlanificador:
@@ -90,8 +90,9 @@ class AgentePlanificador:
 
     def _extraer_fuentes(self, respuesta: str, fragmentos: list[Fragmento], herramientas: list) -> list[str]:
         fuentes: list[str] = []
-        # Groq a veces inserta caracteres de ancho cero dentro de [T1]/[F1].
+        # Groq a veces inserta caracteres de ancho cero o corchetes CJK.
         limpia = re.sub(r"[\u200b\u200c\u200d\ufeff]", "", respuesta)
+        limpia = limpia.replace("【", "[").replace("】", "]")
         for letra, numero in REGEX_CITAS.findall(limpia):
             n = int(numero)
             if letra == "F" and 1 <= n <= len(fragmentos):
@@ -104,9 +105,9 @@ class AgentePlanificador:
                 fuentes.append(fuente)
         return fuentes
 
-    def _responder(self, sistema: str, consulta: str, fecha: str | None, fragmentos: list[Fragmento], herramientas: list, detalle: str, paquete_id: str | None, paquete_original_id: str | None, replanificado: bool) -> PlanRespuesta:
+    def _responder(self, sistema: str, consulta: str, fecha: str | None, fragmentos: list[Fragmento], herramientas: list, detalle: str, paquete_id: str | None, paquete_original_id: str | None, replanificado: bool, modo: str = "plan", tarea: str | None = None) -> PlanRespuesta:
         pedido = consulta + (f" Fecha del viaje: {fecha}." if fecha else "")
-        usuario = armar_usuario(pedido, fragmentos, herramientas or None)
+        usuario = armar_usuario(pedido, fragmentos, herramientas or None, tarea=tarea)
         respuesta = self.llm.completar(sistema, usuario)
         fuentes = self._extraer_fuentes(respuesta.texto, fragmentos, herramientas)
         self.trazador.registrar(
@@ -127,6 +128,7 @@ class AgentePlanificador:
             archivo_trace=str(self.trazador.archivo),
             replanificado=replanificado,
             paquete_original_id=paquete_original_id,
+            modo=modo,
         )
 
     @traceable("planificar")
@@ -135,6 +137,7 @@ class AgentePlanificador:
         consulta: str,
         fecha: str | None = None,
         sesion_id: str | None = None,
+        modo: str = "plan",
     ) -> PlanRespuesta:
         self.trazador.registrar("consulta", texto=consulta, fecha=fecha, sesion_id=sesion_id)
         if fecha:
@@ -177,7 +180,39 @@ class AgentePlanificador:
                 conflicto=False,
                 detalle_conflicto="fuera_de_dominio",
                 archivo_trace=str(self.trazador.archivo),
+                modo=modo,
             )
+
+        consulta_mem = consulta + ("\n" + bloque_memoria if bloque_memoria else "")
+        if modo == "consulta":
+            herramientas = [(r.fuente, r.texto) for r in recuerdos]
+            respuesta = self._responder(
+                SISTEMA_CONSULTA,
+                consulta_mem,
+                fecha,
+                fragmentos,
+                herramientas,
+                "sin conflictos",
+                None,
+                None,
+                False,
+                modo="consulta",
+                tarea=(
+                    "responder la pregunta usando solo el contexto recuperado, sin "
+                    "proponer ni reservar un paquete. Cita cada afirmacion con [F#]."
+                ),
+            )
+            if sesion_id:
+                self.memoria.registrar_turno(
+                    sesion_id,
+                    consulta,
+                    fecha,
+                    respuesta.paquete_id,
+                    respuesta.conflicto,
+                    respuesta.replanificado,
+                    "consulta",
+                )
+            return respuesta
 
         paquete = None
         paquete_id = fragmentos[0].fuente if fragmentos else None
