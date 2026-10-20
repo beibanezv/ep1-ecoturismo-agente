@@ -348,12 +348,15 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
     previas = _contar_lineas(archivo_trace)
     llm = ClienteFalso() if fake else ClienteLangChain()
     agente = AgentePlanificador(llm=llm, trazador=Trazador())
+    live = st.empty()
+    acumulado = ""
     try:
         with st.spinner("Recuperando paquetes, verificando senderos, clima y guía..."):
             respuesta = agente.planificar(
                 consulta.strip(),
                 fecha=fecha.strip() or None,
                 sesion_id=sesion.strip() or None,
+                on_chunk=lambda t: live.markdown((acumulado := acumulado + t) + "▌"),
             )
     except ValueError as exc:
         st.error(f"Revisa la fecha: {exc}")
@@ -361,6 +364,7 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
     except Exception as exc:
         st.error(f"No se pudo preparar el itinerario: {exc}")
         return
+    live.empty()
 
     st.session_state["resultado"] = {
         "paquete_id": respuesta.paquete_id,
@@ -391,6 +395,8 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
     previas = _contar_lineas(archivo_trace)
     llm = ClienteFalso() if fake else ClienteLangChain()
     agente = AgentePlanificador(llm=llm, trazador=Trazador())
+    live = st.empty()
+    acumulado = ""
     try:
         with st.spinner("Consultando paquetes, memoria y fuentes internas..."):
             respuesta = agente.planificar(
@@ -398,6 +404,7 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
                 fecha=fecha.strip() or None,
                 sesion_id=sesion.strip() or None,
                 modo="consulta",
+                on_chunk=lambda t: live.markdown((acumulado := acumulado + t) + "▌"),
             )
     except ValueError as exc:
         st.error(f"Revisa la fecha: {exc}")
@@ -405,6 +412,7 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
     except Exception as exc:
         st.error(f"No se pudo responder la consulta: {exc}")
         return
+    live.empty()
 
     st.session_state["consulta_resultado"] = {
         "texto": respuesta.texto,

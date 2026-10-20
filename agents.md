@@ -224,3 +224,10 @@ ep1-ecoturismo-agente/
   responde con RAG + memoria sin seleccionar paquete ni reservar; `app.py`
   agrega `Consultar`. La puerta fuera de dominio mantiene el rechazo explícito
   sin gastar LLM. Tests 28/28.
+- **2026-10-20 (2) — Streaming en la UI:** `completar(..., on_chunk)` opcional
+  en los 3 clientes (ClienteLangChain con `chat.stream`, ClienteGroq con
+  `stream=True`, ClienteFalso palabra a palabra); `planificar(..., on_chunk)`
+  lo propaga a las 4 llamadas LLM y `app.py` muestra el texto creciendo con
+  cursor ▌ en un `st.empty` durante `Preparar` y `Consultar`. Sin on_chunk el
+  comportamiento queda idéntico (backward-compatible). Tests 28/28, evals
+  12/12.

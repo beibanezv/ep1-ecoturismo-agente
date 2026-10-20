@@ -9,7 +9,7 @@ class ClienteContador(ClienteFalso):
         super().__init__()
         self.llamadas = 0
 
-    def completar(self, sistema, usuario):
+    def completar(self, sistema, usuario, on_chunk=None):
         self.llamadas += 1
         return super().completar(sistema, usuario)
 

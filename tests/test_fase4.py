@@ -40,7 +40,7 @@ class ClienteEspia(ClienteFalso):
         super().__init__()
         self.usuarios = []
 
-    def completar(self, sistema, usuario):
+    def completar(self, sistema, usuario, on_chunk=None):
         self.usuarios.append(usuario)
         return super().completar(sistema, usuario)
 

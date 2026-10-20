@@ -105,10 +105,10 @@ class AgentePlanificador:
                 fuentes.append(fuente)
         return fuentes
 
-    def _responder(self, sistema: str, consulta: str, fecha: str | None, fragmentos: list[Fragmento], herramientas: list, detalle: str, paquete_id: str | None, paquete_original_id: str | None, replanificado: bool, modo: str = "plan", tarea: str | None = None) -> PlanRespuesta:
+    def _responder(self, sistema: str, consulta: str, fecha: str | None, fragmentos: list[Fragmento], herramientas: list, detalle: str, paquete_id: str | None, paquete_original_id: str | None, replanificado: bool, modo: str = "plan", tarea: str | None = None, on_chunk=None) -> PlanRespuesta:
         pedido = consulta + (f" Fecha del viaje: {fecha}." if fecha else "")
         usuario = armar_usuario(pedido, fragmentos, herramientas or None, tarea=tarea)
-        respuesta = self.llm.completar(sistema, usuario)
+        respuesta = self.llm.completar(sistema, usuario, on_chunk=on_chunk)
         fuentes = self._extraer_fuentes(respuesta.texto, fragmentos, herramientas)
         self.trazador.registrar(
             "respuesta_final",
@@ -138,6 +138,7 @@ class AgentePlanificador:
         fecha: str | None = None,
         sesion_id: str | None = None,
         modo: str = "plan",
+        on_chunk=None,
     ) -> PlanRespuesta:
         self.trazador.registrar("consulta", texto=consulta, fecha=fecha, sesion_id=sesion_id)
         if fecha:
@@ -201,6 +202,7 @@ class AgentePlanificador:
                     "responder la pregunta usando solo el contexto recuperado, sin "
                     "proponer ni reservar un paquete. Cita cada afirmacion con [F#]."
                 ),
+                on_chunk=on_chunk,
             )
             if sesion_id:
                 self.memoria.registrar_turno(
@@ -306,6 +308,7 @@ class AgentePlanificador:
                     paquete_id=resultado.paquete["id"],
                     paquete_original_id=paquete_id,
                     replanificado=True,
+                    on_chunk=on_chunk,
                 )
                 if sesion_id:
                     self.memoria.registrar_turno(
@@ -328,6 +331,7 @@ class AgentePlanificador:
                 paquete_id=None,
                 paquete_original_id=paquete_id,
                 replanificado=False,
+                on_chunk=on_chunk,
             )
             if sesion_id:
                 self.memoria.registrar_turno(
@@ -340,7 +344,7 @@ class AgentePlanificador:
         usuario = consulta_mem
         pedido = usuario + (f" Fecha del viaje: {fecha}." if fecha else "")
         usr = armar_usuario(pedido, fragmentos, pedido_herramientas or None)
-        respuesta = self.llm.completar(SISTEMA_BASE, usr)
+        respuesta = self.llm.completar(SISTEMA_BASE, usr, on_chunk=on_chunk)
         fuentes = self._extraer_fuentes(respuesta.texto, fragmentos, herramientas)
         self.trazador.registrar(
             "respuesta_final",
