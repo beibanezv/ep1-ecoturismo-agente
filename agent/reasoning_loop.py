@@ -244,7 +244,16 @@ class AgentePlanificador:
             )
             if resultado.viable:
                 ctx_fragmentos = [resultado.fragmento]
-                ctx_herramientas = [(r.fuente, r.texto) for r in recuerdos] + resultado.herramientas
+                final = resultado.paquete
+                ctx_herramientas = [
+                    (
+                        "replanificacion",
+                        "REPLANIFICACION AUTOMATICA: "
+                        f"paquete original {paquete_id} descartado por {detalle}; "
+                        f"paquete final validado {final['id']} ({final.get('nombre', '')}). "
+                        "Presenta el paquete final como recomendacion.",
+                    )
+                ] + [(r.fuente, r.texto) for r in recuerdos] + resultado.herramientas
                 self.trazador.registrar(
                     "seleccion_final",
                     paquete_id=resultado.paquete["id"],

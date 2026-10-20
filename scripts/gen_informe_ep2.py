@@ -40,9 +40,10 @@ RESUMEN = (
     "El proyecto implementa un agente que recomienda itinerarios de ecoturismo en el sur "
     "de Chile y los replanifica cuando cambian las condiciones. Combina recuperación "
     "semántica sobre nueve paquetes, verificación de clima, senderos y guías, una tool de "
-    "escritura de reservas y memoria de corto y largo plazo. La orquestación usa LangGraph "
-    "y CrewAI; el razonamiento de seguridad es determinista y el LLM solo redacta la "
-    "respuesta con citas. La suite pasa 25/25 pruebas y 12/12 casos de evaluación."
+    "escritura de reservas y memoria de corto y largo plazo. La orquestación usa LangGraph; "
+    "CrewAI queda como módulo opt-in sin kickoff. El razonamiento de seguridad es "
+    "determinista y el LLM solo redacta la respuesta con citas. La suite pasa 26/26 "
+    "pruebas; los actos se ejecutaron con Groq real y la evaluación 12/12."
 )
 
 SECCIONES = [
@@ -71,8 +72,8 @@ SECCIONES = [
                   "AgentePlanificador, que ejecuta el loop probado desde EP1. Esta decisión "
                   "evita duplicar la lógica y mantiene el grafo pequeño y verificable. CrewAI "
                   "define dos roles secuenciales, Consultor de verificación y Redactor de "
-                  "itinerarios, sobre Groq vía LiteLLM; el crew se construye bajo demanda y "
-                  "requiere GROQ_API_KEY."),
+                  "itinerarios, sobre Groq vía LiteLLM; el crew se construye bajo demanda, "
+                  "requiere GROQ_API_KEY y no se ejecuta en la suite."),
             ("p", "El principio de diseño es separar decisión de redacción: el código "
                   "determinista recupera, consulta tools y decide; el LLM narra el resultado "
                   "con citas [F#] para fragmentos y [T#] para tools. Así una alucinación no "
@@ -91,8 +92,8 @@ SECCIONES = [
                      "Español, ejecución local, costo cero y filtros por metadata."],
                     ["Orquestación", "LangGraph",
                      "Estado y reserva opcional sin duplicar el loop; grafo testeable."],
-                    ["Roles", "CrewAI + LiteLLM",
-                     "Separa consulta y redacción; se activa solo con key."],
+                    ["Roles", "CrewAI (opt-in)",
+                     "Separa consulta y redacción; sin kickoff en la suite."],
                     ["Tools", "Python + requests",
                      "Datos verificables y citables: clima, senderos, guías y reserva."],
                     ["Memoria", "JSON + Chroma",
@@ -116,15 +117,15 @@ SECCIONES = [
                   "candidato verifica temporada, senderos (un sendero desconocido cuenta como "
                   "conflicto), clima y guía. El Replanificador reconsulta con k=8, excluye el "
                   "paquete conflictado y evalúa los candidatos con los mismos criterios duros; "
-                  "el primero viable gana. Cada descarte y cada elección queda en "
-                  "logs/trace.jsonl."),
+                  "el primero viable gana. El destino y el motivo quedan en "
+                  "logs/trace.jsonl; si falla, también los descartes."),
             ("tabla", {
                 "caption": "Tabla 2. Tools, tipo de operación y guardrail.",
                 "headers": ["Tool", "Tipo", "Guardrail"],
                 "widths": [1.75, 0.95, 4.2],
                 "rows": [
                     ["Recuperador.buscar", "Consulta",
-                     "Puerta de dominio 0,55; citas [F#] sobre 24 documentos."],
+                     "Puerta de dominio 0,55; citas [F#] sobre 24 fragmentos."],
                     ["pronostico", "Consulta",
                      "Open-Meteo; sin dato no es conflicto; umbrales de lluvia, viento y frío."],
                     ["estado_sendero", "Consulta",
@@ -164,10 +165,10 @@ SECCIONES = [
             ("p", "La Figura 2 contrasta dos desenlaces. En el primero, un pedido de "
                   "avistamiento de ballenas en Corcovado para el 9 de enero de 2027 recupera "
                   "PAQ-005, pero GUI-005 no tiene agenda; el replanificador evalúa PAQ-003 "
-                  "(pingüinos, misma región y actividad) y lo elige porque su guía sí está "
+                  "(pingüinos y aves marinas, misma región) y lo elige porque su guía sí está "
                   "disponible y la temporada y los senderos son viables. En el segundo, un "
                   "trekking en Torres del Paine para el 4 de diciembre de 2026 recupera PAQ-002, "
-                  "cuyo sendero senda-base-torres está cerrado; ningún candidato queda viable y "
+                  "cuyo sendero senda-base-torres está cerrado; ningún candidato del top-8 queda viable y "
                   "el agente responde con paquete_id=None en lugar de forzar una opción."),
             ("tabla", {
                 "caption": "Tabla 3. Casos de adaptación y evidencia.",
@@ -175,9 +176,9 @@ SECCIONES = [
                 "widths": [0.75, 2.0, 2.1, 2.05],
                 "rows": [
                     ["E01", "Ninguno", "PAQ-001", "Eval 12/12"],
-                    ["E06", "Guía GUI-005 sin agenda", "PAQ-005 → PAQ-003", "Test de fase 4 + trace"],
-                    ["E07", "Fuera de temporada", "PAQ-005 → PAQ-003", "Test de fase 4"],
-                    ["E10", "senda-base-torres cerrada", "Sin alternativa (None)", "Test de fase 4"],
+                    ["E06", "Guía GUI-005 sin agenda", "PAQ-005 → PAQ-003", "Eval + evidencia-acto2"],
+                    ["E07", "Fuera de temporada", "PAQ-005 → PAQ-003", "tests/eval_dataset.json"],
+                    ["E10", "senda-base-torres cerrada", "Sin alternativa en top-8 (None)", "tests/eval_dataset.json"],
                 ],
             }),
             ("figura", "figura-2-adaptacion.png",
@@ -188,17 +189,19 @@ SECCIONES = [
     {
         "titulo": "6. Evidencia y evaluación",
         "bloques": [
-            ("p", "La suite tiene 25 pruebas: RAG y replanificación (EP1), memoria y reserva "
-                  "(EP2), orquestación LangGraph/CrewAI (EP2). Todas pasan en 120 s. Los 12 "
+            ("p", "La suite tiene 26 pruebas: RAG y replanificación (EP1), memoria y reserva "
+                  "(EP2), orquestación LangGraph y construcción del crew CrewAI (EP2). "
+                  "Todas pasan en ~70 s. Los 12 "
                   "casos de evaluación cubren sin conflicto, replanificación por sendero, "
                   "clima, guía y temporada, casos sin alternativa y verificación de citas: "
-                  "12/12 (100 %, meta 85 %). Las métricas RAG dan Precision@1 1,00, MRR 1,00 y "
-                  "recall de contexto 1,00; la precisión de contexto es 0,28 porque el top-k "
-                  "incluye distractores, un resultado esperado y reportado sin ocultarlo."),
+                  "12/12 (100 %, meta 85 %). Las métricas RAG dan Precision@1 1,00 y MRR 1,00 "
+                  "por construcción (el top-1 inicial encabeza la lista); el recall de contexto "
+                  "es 1,00 y la precisión de contexto 0,28 porque la unión top-k incluye "
+                  "distractores. Se reporta sin ocultarlo."),
             ("p", "La evidencia reproducible está en docs/evidencia-acto1.txt (PAQ-001), "
                   "docs/evidencia-acto2.txt (PAQ-005 → PAQ-003), "
-                  "docs/evidencia-memoria-reserva.txt (dos turnos y reserva) y "
-                  "logs/trace.jsonl. La Tabla 4 mapea cada indicador de la pauta con su "
+                  "docs/evidencia-memoria-reserva.txt (dos turnos y reserva), ejecutadas con "
+                  "Groq real; la traza local logs/trace.jsonl no se versiona. La Tabla 4 mapea cada indicador de la pauta con su "
                   "evidencia."),
             ("tabla", {
                 "caption": "Tabla 4. Mapeo de los indicadores IE1-IE10 con la evidencia.",
@@ -206,7 +209,7 @@ SECCIONES = [
                 "widths": [0.55, 6.35],
                 "rows": [
                     ["IE1", "Tools de consulta, escritura y razonamiento en tools/ + pruebas."],
-                    ["IE2", "agent/orquestacion.py (LangGraph + CrewAI) + test_orquestacion.py."],
+                    ["IE2", "agent/orquestacion.py (LangGraph; CrewAI opt-in) + test_orquestacion.py."],
                     ["IE3", "agent/memoria.py: buffer de 20 turnos + test_memoria_reserva.py."],
                     ["IE4", "Colección Chroma memoria + recuperar() + demo multi-turno."],
                     ["IE5", "Plan ordenado en reasoning_loop.py + Replanificador."],
@@ -225,14 +228,14 @@ SECCIONES = [
             ("p", "Limitaciones: el estado de senderos es simulado (CONAF no expone API); "
                   "Open-Meteo solo cubre ~16 días, por lo que fechas lejanas quedan sin dato "
                   "climático y no se tratan como conflicto; la cuota gratuita de Groq es 200k "
-                  "tokens/día, así que la evidencia usa ClienteFalso; el crew CrewAI requiere "
-                  "key y no se ejecutó en la suite (solo se prueba su construcción y la "
-                  "exigencia de key). La alternativa se elige por viabilidad y ranking "
+                  "tokens/día; los actos usan Groq real y ClienteFalso queda para pruebas "
+                  "deterministas; el crew CrewAI requiere key y no se ejecutó en la suite "
+                  "(solo se prueba su construcción y la exigencia de key). La alternativa se elige por viabilidad y ranking "
                   "semántico, no por una regla de misma actividad/región; cuando no hay opción "
                   "viable, el agente lo dice."),
             ("p", "Conclusión: el agente cumple el encargo EP2. Integra tools de consulta, "
-                  "escritura y razonamiento; usa frameworks específicos (LangGraph, CrewAI, "
-                  "LangChain); mantiene memoria de corto y largo plazo con recuperación "
+                  "escritura y razonamiento; usa LangGraph y LangChain; CrewAI queda opt-in "
+                  "sin kickoff; mantiene memoria de corto y largo plazo con recuperación "
                   "semántica; planifica con un orden explícito; se adapta con evidencia "
                   "trazable; y documenta decisiones, pruebas y límites. El repositorio y este "
                   "informe quedan listos para evaluación."),
@@ -312,7 +315,7 @@ def figura_arquitectura():
 
     d.text((40, 260), "Dentro del nodo planificar: AgentePlanificador", fill=AZUL, font=fb)
     d.rounded_rectangle((40, 305, 1760, 655), radius=24, outline=AZUL, width=4)
-    _caja(d, (80, 350, 420, 610), "RAG Chroma\n9 paquetes\n24 documentos\n\ncitas [F#]", font=f)
+    _caja(d, (80, 350, 420, 610), "RAG Chroma\n9 paquetes\n24 fragmentos\n\ncitas [F#]", font=f)
     _caja(d, (470, 350, 870, 610), "Tools de consulta\n\nclima Open-Meteo\nsenderos (JSON)\nguías (roster)\n\ncitas [T#]", font=f)
     _caja(d, (920, 350, 1270, 610), "Replanificador\n\nk=8\ncriterios duros\nprimera opción\nviable", font=f)
     _caja(d, (1320, 350, 1720, 610), "LLM Groq\n(gpt-oss-120b / 20b)\n\nnarra, no decide\nrespuesta con citas", fill=VERDE_CLARO, outline=VERDE, font=f)

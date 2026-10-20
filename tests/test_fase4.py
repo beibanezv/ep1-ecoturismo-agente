@@ -35,9 +35,19 @@ def clima_bueno(region, fecha):
     }
 
 
-def planificar(tmp_path, consulta, fecha, clima):
+class ClienteEspia(ClienteFalso):
+    def __init__(self):
+        super().__init__()
+        self.usuarios = []
+
+    def completar(self, sistema, usuario):
+        self.usuarios.append(usuario)
+        return super().completar(sistema, usuario)
+
+
+def planificar(tmp_path, consulta, fecha, clima, llm=None):
     trazador = Trazador(tmp_path / "trace.jsonl")
-    agente = AgentePlanificador(llm=ClienteFalso(), trazador=trazador, proveedor_clima=clima)
+    agente = AgentePlanificador(llm=llm or ClienteFalso(), trazador=trazador, proveedor_clima=clima)
     return agente.planificar(consulta, fecha=fecha)
 
 
@@ -116,3 +126,19 @@ def test_trace_registra_pasos_replan(tmp_path):
     assert pasos == list(range(1, len(eventos) + 1))
     assert eventos[-1]["replanificado"] is True
     assert eventos[-1]["paquete_id"] == r.paquete_id
+
+
+def test_prompt_replan_declara_paquete_original_y_final(tmp_path):
+    espia = ClienteEspia()
+    r = planificar(
+        tmp_path,
+        "observacion de ballenas en el corcovado con guia biologo",
+        "2027-01-09",
+        clima_bueno,
+        llm=espia,
+    )
+    assert r.replanificado is True
+    prompt = espia.usuarios[-1]
+    assert "REPLANIFICACION AUTOMATICA" in prompt
+    assert "PAQ-005" in prompt
+    assert r.paquete_id in prompt

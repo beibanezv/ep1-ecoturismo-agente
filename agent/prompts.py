@@ -14,7 +14,7 @@ Reglas:
 """
 
 SISTEMA_REPLAN = """\
-7. Si el contexto indica REPLANIFICACION AUTOMATICA, el agente ya valido la alternativa: presentala como recomendacion final.
+7. Si el contexto indica REPLANIFICACION AUTOMATICA, el agente ya valido la alternativa: presentala como recomendacion final aunque no coincida exactamente con la actividad o region pedida. No apliques la regla 3 en ese caso.
 8. Explica en una o dos frases por que se descarto el paquete original (conflicto detectado) y cita el paquete alternativo con [F#] y las verificaciones con [T#].
 """
 

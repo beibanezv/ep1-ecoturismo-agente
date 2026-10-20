@@ -114,7 +114,7 @@ def build():
                           leftMargin=0.75 * inch, rightMargin=0.75 * inch,
                           topMargin=0.65 * inch, bottomMargin=0.65 * inch,
                           title="Informe EP2 — Agente de ecoturismo",
-                          author="[Nombre 1] y [Nombre 2]")
+                          author="Benjamín Ibáñez")
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="normal")
     doc.addPageTemplates([PageTemplate(id="pagina", frames=[frame], onPage=_pie)])
 

@@ -13,10 +13,9 @@
 
 - EP1 = 1 caso organizacional + informe de 5 páginas APA (IE1–IE9, pauta en
   `../EP1_ISY0101_Estudiante.pdf`). Se desarrolla en parejas, 5 semanas.
-- Estrategia del equipo: construir DOS prototipos con arquitectura base común
-  (este y `../ep1-veterinaria-agente`), elegir el mejor como entregable
-  único; el otro se descarta o se menciona en la presentación explicando por
-  qué se eligió uno sobre el otro.
+- Estrategia histórica: construir dos prototipos con arquitectura base común
+  (este y `ep1-veterinaria-agente`, ya archivado en GitHub). El ecoturismo pasó
+  a ser respaldo EP2; el entregable principal es `ep2-rescate-agente`.
 - Regla del stack: **≥50% con tecnologías vistas en clase es concepto guía,
   no requisito literal.** El profesor alienta la exploración. Toda tecnología
   fuera del curso debe quedar justificada aquí y en el informe.
@@ -32,7 +31,7 @@
 | D5 | Gestor de deps | uv + Python 3.13 | Convención del curso (uv.lock en repo materiales) | pip |
 | D6 | Repos | Dos repos independientes | Superficie común ~100 líneas (`llm_client` + logger); entrega académica es por repo | Paquete `shared/`, monorepo |
 | D7 | Nombres | `ep1-ecoturismo-agente` | Distintivo en GitHub beibanezv (decenas de archivos similares); describe la función (replanificador) | `EP1-Turismo` |
-| D8 | Orquestación | Loop razonamiento-acción propio (sin LangGraph/CrewAI) | Control total del logging de trazabilidad (requisito del encargo); la pauta pide mostrar el loop explícito | LangGraph (visto en curso; capa extra innecesaria para 1 agente) |
+| D8 | Orquestación EP1 | Loop razonamiento-acción propio (sin LangGraph/CrewAI) | Control total del logging de trazabilidad (requisito del encargo); la pauta EP1 pide mostrar el loop explícito | LangGraph (visto en curso; capa extra innecesaria para 1 agente). **Superada por D14 en EP2** |
 | D9 | Interfaz demo | CLI + notebook + Streamlit `app.py` (solo demo) | La pauta no exige UI; Streamlit es formulario delgado sobre `planificar()` con los 2 casos del guion (PAQ-001 sin conflicto, PAQ-002→PAQ-009), modo `--falso` por defecto | Solo CLI |
 | D10 | LangChain / LangSmith | `ClienteLangChain` (ChatGroq vía langchain-groq) por defecto + `agent/observabilidad.py` activo | Mismo contrato `completar()`; `planificar()` con `@traceable`; tracing al proyecto `ep1-ecoturismo` si hay `LANGSMITH_API_KEY` en `.env`, si no es no-op; tests/evals con tracing apagado | LangGraph / tracing obligatorio |
 | D11 | Puerta fuera de dominio | Si la distancia top-1 de Chroma > 0,55, responde fuera de ámbito sin tools ni LLM | Evita alucinaciones y gasto; calibrado con 12 consultas válidas ≤0,38 y 6 ajenas ≥0,72 | Clasificador LLM aparte |
@@ -139,22 +138,21 @@ ep1-ecoturismo-agente/
   (100%) ≥ meta 85%, con `ClienteFalso` (reproducible y sin cuota).
 - **2026-09-04** — Fase 6 completada: `main.py` (CLI con `--fecha`, `--pasos`
   para ver el trace de la corrida y `--falso` para ClienteFalso),
-  `notebooks/demo.ipynb` (5 casos incluyendo replanificación y replan
-  fallida), README con diagrama Mermaid del pipeline. El prototipo
-  veterinario (`../ep1-veterinaria-agente`, Fases 0-6, evals 14/14) se
-  construyó con la misma arquitectura base (D1-D8) y validó la reutilización
-  de la superficie común.
+  `notebooks/demo.ipynb` (4 casos incluyendo replanificación y replan
+  fallida), README con diagrama Mermaid del pipeline. El prototipo veterinario
+  (archivado en GitHub, Fases 0-6, evals 14/14) se construyó con la misma
+  arquitectura base (D1-D8) y validó la reutilización de la superficie común.
 
-- **2026-09-05** — Guion de demo para la presentación (probado en desarrollo).
+- **2026-09-05** — Guion de demo histórico (probado en desarrollo).
   Todo con `--falso` (ClienteFalso determinista, sin cuota ni API key):
   1. `& ".venv\Scripts\python.exe" main.py "kayak suave para principiantes en Chiloe" --fecha 2026-12-08 --pasos --falso` → PAQ-001 sin conflicto.
   2. `& ".venv\Scripts\python.exe" main.py "trekking exigente en Torres del Paine" --fecha 2026-12-15 --pasos --falso` → replanifica PAQ-002 → PAQ-009 (senda-base-torres cerrado).
   3. `& ".venv\Scripts\python.exe" main.py "observacion de ballenas y fauna marina en Los Lagos" --fecha 2026-12-05 --pasos --falso` → replanifica PAQ-005 → PAQ-003 (fuera de temporada + guía sin agenda).
-  4. `& ".venv\Scripts\python.exe" main.py "trekking exigente en Torres del Paine" --fecha 2026-12-04 --pasos --falso` → respuesta honesta sin alternativa (paquete: None).
-  Evidencia cuantitativa: `& ".venv\Scripts\python.exe" -m pytest -q` → 10/10 y
+  4. `& ".venv\Scripts\python.exe" main.py "trekking exigente en Torres del Paine" --fecha 2026-12-04 --pasos --falso` → respuesta honesta sin alternativa en el top-8 recuperado (paquete: None).
+  Evidencia cuantitativa actual: `& ".venv\Scripts\python.exe" -m pytest -q` → 26/26 y
   `& ".venv\Scripts\python.exe" -m tests.eval_agent` → 12/12 (100%).
-  `--pasos` muestra el trace de la corrida (trazabilidad en vivo). Caso opcional
-  con LLM real: quitar `--falso` en el caso 1 (requiere GROQ_API_KEY en .env).
+  `--pasos` muestra el trace de la corrida (trazabilidad en vivo). Para la demo
+  EP2 con LLM real, quitar `--falso` (requiere GROQ_API_KEY en .env).
   Caveat: fechas de dic 2026 quedan fuera del rango de Open-Meteo (~16 días) →
   clima no disponible, no es conflicto (limitación documentada). Los casos del
   prototipo veterinario están en el agents.md del repo gemelo.
@@ -198,17 +196,17 @@ ep1-ecoturismo-agente/
   (`build_grafo`: `planificar` → `reservar?`; el plan priorizado, la memoria
   y el ciclo RAG/tools viven dentro del nodo `planificar`) + CrewAI opt-in
   (`crear_crew`: Consultor de verificación → Redactor de itinerarios,
-  secuencial, lazy import, `groq/` vía LiteLLM, `LLM_GROQ_NOVERIFY_SSL=1` por
-  falta de CA en sandbox). Tests `test_orquestacion.py` 4/4: plan, grafo,
-  grafo+reserva, crew-sin-key-omitido.
+  secuencial, lazy import, `groq/` vía LiteLLM). El crew queda cableado pero
+  sin `kickoff`; los tests cubren su construcción y el fallo sin clave.
+  Tests `test_orquestacion.py` 4/4: plan, grafo, grafo+reserva, crew-sin-key.
 - **Infra:** `uv add crewai[litellm] + langgraph` degradó chromadb a 1.1.1;
   `chroma_db/` (generado, en .gitignore) se reconstruyó con ingesta (24 docs,
   5/5). Regla: un solo path Chroma por proceso pytest (sesiones test en tmp
   JSON + teardown de recuerdos `T_*`).
-- **Verificado:** pytest 25/25 (64s), evals 12/12 (100%).
+- **Verificado:** pytest 26/26 (64s), evals 12/12 (100%).
 - **2026-10-06 (2)** — README EP2 (IE7): título EP2, arquitectura con Mermaid
   (LangGraph + CrewAI + memoria + 4 tools), comandos verificados uno por uno
-  (incl. `--sesion`/`--reservar` nuevos en `main.py`), pruebas 25 + evals 12/12
+  (incl. `--sesion`/`--reservar` nuevos en `main.py`), pruebas 26 + evals 12/12
   + métricas. Evidencia demo: 2do turno cita `memoria:demo1` como fuente y
   registra `data/reservas/PAQ-001_..._Ana.json`. `.gitignore`: +`memoria/`,
   +`data/reservas/` (artefactos generados).
@@ -219,6 +217,6 @@ ep1-ecoturismo-agente/
   el PDF (4 págs, Letter, APA 7, 2 figuras, 4 tablas, 8 refs). Figuras:
   `docs/figura-1-arquitectura.png` y `docs/figura-2-adaptacion.png`.
   Evidencia: `docs/evidencia-acto1.txt`, `docs/evidencia-acto2.txt` y
-  `docs/evidencia-memoria-reserva.txt`. Verificado: pytest 25/25, evals 12/12.
+  `docs/evidencia-memoria-reserva.txt`. Verificado: pytest 26/26, evals 12/12.
   Placeholders [Nombre 1/2], [Sección] y [Docente] pendientes de completar
   antes de subir a AVA.

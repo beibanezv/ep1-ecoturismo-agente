@@ -1,13 +1,13 @@
 """Orquestacion EP2 (IE2/IE5/IE6, P0): LangGraph + CrewAI sobre el loop probado.
 
-- LangGraph: grafo de estado `Turno` con nodos
-  memoria -> planificar -> (reservar si se pide) -> fin.
-  Reusa `AgentePlanificador` (ya testeado 21/21); el grafo aporta el
-  plan explicito y el estado entre turnos que pide IE5.
-- CrewAI: roles Consultor (tools de consulta) + Redactor (respuesta con
-  citas). LLM Groq via LiteLLM, que exige prefijo `groq/` en el modelo.
-  Solo se construye bajo demanda (requiere GROQ_API_KEY); los tests
-  cubren el grafo con ClienteFalso, no el kickoff real.
+- LangGraph: grafo `Turno` con dos nodos, `planificar` (todo el ciclo RAG,
+  tools, replanificacion, LLM y memoria) y `reservar` (opcional). Reusa
+  `AgentePlanificador` (suite 25/25); no hay checkpointer, asi que el estado
+  no persiste entre invokes.
+- CrewAI: roles Consultor de verificacion + Redactor de itinerarios. LLM Groq
+  via LiteLLM, que exige prefijo `groq/` en el modelo. Solo se construye bajo
+  demanda (requiere GROQ_API_KEY); los tests cubren su construccion y el
+  fallo sin clave, no el kickoff real.
 """
 import os
 from typing import TypedDict
