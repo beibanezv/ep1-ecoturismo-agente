@@ -2,7 +2,8 @@
 import json
 from pathlib import Path
 
-from agent.llm_client import ClienteFalso
+from agent.llm_client import ClienteFalso, RespuestaLLM
+from agent.prompts import FRASE_SIN_DATOS, SISTEMA_BASE, SISTEMA_CONSULTA
 from agent.reasoning_loop import AgentePlanificador
 from agent.trace import Trazador
 
@@ -49,3 +50,35 @@ def test_in_domain_pasa_la_puerta(tmp_path):
     r = agente.planificar("kayak suave para principiantes en Chiloe", fecha="2026-12-08")
     assert r.paquete_id == "PAQ-001"
     assert r.detalle_conflicto != "fuera_de_dominio"
+
+
+def test_regla_cobertura_geografica_en_prompts():
+    # D11 complemento: la puerta cubre lo tematico; la cobertura geografica
+    # (sur de Chile) se exige en el prompt de planificacion y de consulta.
+    assert "SOLO en el sur de Chile" in SISTEMA_BASE
+    assert "SOLO en el sur de Chile" in SISTEMA_CONSULTA
+    assert "Vina del Mar" in SISTEMA_BASE and "Vina del Mar" in SISTEMA_CONSULTA
+
+
+class ClienteQueRechaza(ClienteFalso):
+    """Simula al LLM real aplicando la regla 3 ante un destino fuera de cobertura."""
+
+    def completar(self, sistema, usuario, on_chunk=None):
+        return RespuestaLLM(
+            texto=f'"{FRASE_SIN_DATOS}" porque la zona pedida esta fuera de la cobertura de la agencia.',
+            modelo="cliente-rechaza",
+        )
+
+
+def test_negacion_honesta_veta_el_top1(tmp_path):
+    # La consulta pasa la puerta tematica (kayak) pero el LLM rechaza por
+    # cobertura: el paquete final debe ser None, no el top-1 del RAG.
+    trazador = Trazador(tmp_path / "trace.jsonl")
+    agente = AgentePlanificador(llm=ClienteQueRechaza(), trazador=trazador)
+    r = agente.planificar("kayak suave para principiantes en Chiloe", fecha="2026-12-08")
+    assert r.paquete_id is None
+    assert r.replanificado is False
+    assert r.detalle_conflicto != "fuera_de_dominio"
+    eventos = [json.loads(l) for l in Path(r.archivo_trace).read_text(encoding="utf-8").strip().split("\n")]
+    finales = [e for e in eventos if e["tipo"] == "respuesta_final"]
+    assert finales and finales[-1]["paquete_id"] is None

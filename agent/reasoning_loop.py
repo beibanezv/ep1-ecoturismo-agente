@@ -14,7 +14,13 @@ from pathlib import Path
 from agent.llm_client import ClienteGroq, ClienteLLM
 from agent.memoria import MemoriaAgente
 from agent.observabilidad import traceable
-from agent.prompts import SISTEMA_BASE, SISTEMA_CONSULTA, SISTEMA_REPLAN, armar_usuario
+from agent.prompts import (
+    FRASE_SIN_DATOS,
+    SISTEMA_BASE,
+    SISTEMA_CONSULTA,
+    SISTEMA_REPLAN,
+    armar_usuario,
+)
 from agent.retriever import Fragmento, Recuperador
 from agent.trace import Trazador
 from tools.guia_disponibilidad import NOMBRE_FUENTE as FUENTE_GUIAS
@@ -348,6 +354,10 @@ class AgentePlanificador:
         pedido = usuario + (f" Fecha del viaje: {fecha}." if fecha else "")
         usr = armar_usuario(pedido, fragmentos, pedido_herramientas or None)
         respuesta = self.llm.completar(SISTEMA_BASE, usr, on_chunk=on_chunk)
+        if FRASE_SIN_DATOS in respuesta.texto:
+            # Regla 3/8: el agente no encontro paquete cubierto para el pedido
+            # (p. ej. destino fuera de cobertura); veta el top-1 del RAG.
+            paquete_id = None
         fuentes = self._extraer_fuentes(respuesta.texto, fragmentos, herramientas)
         self.trazador.registrar(
             "respuesta_final",
