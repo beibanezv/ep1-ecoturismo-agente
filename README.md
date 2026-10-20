@@ -93,8 +93,24 @@ uv run python -m pytest -q
 uv run python -m tests.eval_agent
 ```
 
-Cuaderno con ejemplos paso a paso: `notebooks/demo.ipynb`. `app.py` es la
-interfaz EP1 y no incluye memoria ni reserva; para la demo EP2 usa el CLI.
+## Interfaz Streamlit (demo EP2)
+
+```powershell
+uv run streamlit run app.py --server.port 8502 --server.address 127.0.0.1
+```
+
+Abre `http://127.0.0.1:8502` (Mesa de Viaje). Usa **Groq real por defecto**; el
+toggle `Determinista` activa `ClienteFalso` y muestra `DETERMINISTA · SIN GROQ`.
+La interfaz sí incluye sesión, memoria, conflicto, traza y reserva, y reutiliza
+`AgentePlanificador.planificar` y `crear_reserva`.
+
+Flujo Ballenas: caso rápido → **Preparar itinerario** → PAQ-005 → PAQ-003 con
+conflicto de guía visible. Flujo Kayak: caso rápido → PAQ-001 → **Registrar
+reserva**. Ejecuta `uv run python scripts/reset_demo.py` antes y después de la
+demo. Si falla la red o la cuota, usa el CLI con `--falso` como plan B y dilo
+explícitamente.
+
+Cuaderno con ejemplos paso a paso: `notebooks/demo.ipynb`.
 
 ## Pruebas
 
