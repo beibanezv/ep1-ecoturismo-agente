@@ -96,7 +96,7 @@ def main() -> int:
     print()
     if r.paquete_original_id:
         print(f"Paquete original:  {r.paquete_original_id}")
-    print(f"Paquete final:     {r.paquete_id or '(ninguno: conflicto irresoluble)'}")
+    print(f"Paquete final:     {r.paquete_id or '(ninguno)'}")
     print(f"Replanificado:     {'si' if r.replanificado else 'no'}")
     print(f"Conflictos:        {r.detalle_conflicto}")
     print(f"Fuentes citadas:   {', '.join(r.fuentes_citadas) if r.fuentes_citadas else '(ninguna)'}")

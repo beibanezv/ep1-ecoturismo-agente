@@ -8,6 +8,7 @@ Cada paso queda registrado via Trazador en logs/trace.jsonl.
 """
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from agent.memoria import MemoriaAgente
 from agent.observabilidad import traceable
 from agent.prompts import (
     FRASE_SIN_DATOS,
+    MARCADOR_SIN_COBERTURA,
     SISTEMA_BASE,
     SISTEMA_CONSULTA,
     SISTEMA_REPLAN,
@@ -34,6 +36,15 @@ from tools.weather import describir_pronostico, es_conflicto_climatico, pronosti
 RAIZ = Path(__file__).resolve().parents[1]
 DIR_PAQUETES = RAIZ / "data" / "internal" / "paquetes"
 REGEX_CITAS = re.compile(r"\[(F|T)(\d+)\]")
+REGEX_MARCADOR = re.compile(r"\[SIN_COBERTURA\]\s*[:\-–—]?\s*")
+
+
+def _sin_tildes(texto: str) -> str:
+    """Normaliza para comparar la frase de negacion del LLM sin tildes ni mayusculas."""
+    return "".join(
+        c for c in unicodedata.normalize("NFD", texto) if not unicodedata.combining(c)
+    ).lower()
+
 
 # Puerta fuera-de-dominio (D11): si ni el mejor fragmento se parece a la
 # consulta, no se queman tools ni LLM; se redirige al ambito de la agencia.
@@ -115,7 +126,8 @@ class AgentePlanificador:
         pedido = consulta + (f" Fecha del viaje: {fecha}." if fecha else "")
         usuario = armar_usuario(pedido, fragmentos, herramientas or None, tarea=tarea)
         respuesta = self.llm.completar(sistema, usuario, on_chunk=on_chunk)
-        fuentes = self._extraer_fuentes(respuesta.texto, fragmentos, herramientas)
+        texto = REGEX_MARCADOR.sub("", respuesta.texto).strip()
+        fuentes = self._extraer_fuentes(texto, fragmentos, herramientas)
         self.trazador.registrar(
             "respuesta_final",
             paquete_id=paquete_id,
@@ -126,7 +138,7 @@ class AgentePlanificador:
             modelo=respuesta.modelo,
         )
         return PlanRespuesta(
-            texto=respuesta.texto,
+            texto=texto,
             paquete_id=paquete_id,
             conflicto=bool(detalle and detalle != "sin conflictos"),
             detalle_conflicto=detalle,
@@ -354,11 +366,16 @@ class AgentePlanificador:
         pedido = usuario + (f" Fecha del viaje: {fecha}." if fecha else "")
         usr = armar_usuario(pedido, fragmentos, pedido_herramientas or None)
         respuesta = self.llm.completar(SISTEMA_BASE, usr, on_chunk=on_chunk)
-        if FRASE_SIN_DATOS in respuesta.texto:
+        if MARCADOR_SIN_COBERTURA in respuesta.texto or _sin_tildes(FRASE_SIN_DATOS) in _sin_tildes(respuesta.texto):
             # Regla 3/8: el agente no encontro paquete cubierto para el pedido
             # (p. ej. destino fuera de cobertura); veta el top-1 del RAG.
+            # El marcador es literal; la frase se compara sin tildes porque
+            # Groq la parafrasea o responde "información", no "informacion".
             paquete_id = None
-        fuentes = self._extraer_fuentes(respuesta.texto, fragmentos, herramientas)
+            texto_final = REGEX_MARCADOR.sub("", respuesta.texto).strip()
+        else:
+            texto_final = respuesta.texto
+        fuentes = self._extraer_fuentes(texto_final, fragmentos, herramientas)
         self.trazador.registrar(
             "respuesta_final",
             paquete_id=paquete_id,
@@ -374,7 +391,7 @@ class AgentePlanificador:
                 bool(conflictos), False, detalle,
             )
         return PlanRespuesta(
-            texto=respuesta.texto,
+            texto=texto_final,
             paquete_id=paquete_id,
             conflicto=bool(conflictos),
             detalle_conflicto=detalle,
