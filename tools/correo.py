@@ -1,0 +1,41 @@
+"""Envio real de la confirmacion de reserva por SMTP (Gmail).
+
+Es la pata de salida del corresponsal: toma asunto/cuerpo ya redactados y
+los manda con smtplib (stdlib). Nunca inventa: valida el destino y si falta
+configuracion reporta el motivo sin lanzar, para no romper la demo.
+"""
+import os
+import re
+import smtplib
+from email.message import EmailMessage
+
+RE_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def configurado() -> bool:
+    return bool(os.getenv("SMTP_USER") and os.getenv("SMTP_PASS"))
+
+
+def enviar_correo(destino: str, asunto: str, cuerpo: str) -> dict:
+    """Envia el correo. Retorna {'ok': bool, 'detalle': str}; no lanza."""
+    destino = (destino or "").strip()
+    if not RE_EMAIL.match(destino):
+        return {"ok": False, "detalle": f"correo destino invalido: '{destino or 'vacio'}'"}
+    usuario = os.getenv("SMTP_USER", "")
+    clave = os.getenv("SMTP_PASS", "")
+    if not (usuario and clave):
+        return {"ok": False, "detalle": "falta SMTP_USER/SMTP_PASS en .env"}
+    host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    puerto = int(os.getenv("SMTP_PORT", "465"))
+    mensaje = EmailMessage()
+    mensaje["From"] = usuario
+    mensaje["To"] = destino
+    mensaje["Subject"] = asunto
+    mensaje.set_content(cuerpo)
+    try:
+        with smtplib.SMTP_SSL(host, puerto, timeout=20) as smtp:
+            smtp.login(usuario, clave)
+            smtp.send_message(mensaje)
+    except Exception as exc:
+        return {"ok": False, "detalle": f"SMTP fallo: {exc}"}
+    return {"ok": True, "detalle": f"enviado a {destino}"}

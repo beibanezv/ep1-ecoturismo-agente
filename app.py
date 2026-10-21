@@ -487,20 +487,28 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
     st.rerun()
 
 
-def _reservar(resultado: dict | None, fecha: str, cliente: str) -> None:
+def _reservar(resultado: dict | None, fecha: str, cliente: str, correo: str, fake: bool) -> None:
     if not resultado or not resultado.get("paquete_id"):
         st.error("No hay un paquete final para reservar.")
         return
     if not fecha.strip():
         st.error("La reserva necesita una fecha ISO (YYYY-MM-DD).")
         return
+    from tools.correo import enviar_correo
     from tools.reserva import crear_reserva
+
+    from agent.corresponsal import redactar_correo
 
     try:
         salida = crear_reserva(resultado["paquete_id"], fecha.strip(), cliente.strip() or "sin-nombre")
     except ValueError as exc:
         st.error(f"Reserva no registrada: {exc}")
         return
+    salida["correo"] = None
+    if correo.strip():
+        llm = ClienteFalso() if fake else ClienteLangChain(usar_modelo_rapido=True)
+        borrador = redactar_correo(salida["reserva"], llm)
+        salida["correo"] = enviar_correo(correo.strip(), borrador["asunto"], borrador["cuerpo"])
     st.session_state["reserva"] = salida
     st.rerun()
 
@@ -730,12 +738,19 @@ with columnas[1]:
                 st.markdown('<p class="sec-label">UBICACIONES DEL ITINERARIO</p>', unsafe_allow_html=True)
                 st.map(pd.DataFrame([{"lat": p["lat"], "lon": p["lon"]} for p in puntos]))
                 st.caption(" · ".join(f'D{p["dia"]}: {p["lugar"]}' for p in puntos))
+        if resultado and resultado.get("paquete_id"):
+            st.text_input(
+                "Correo del cliente",
+                key="correo_cliente",
+                placeholder="<EMAIL>",
+                help="Si lo completas, el Corresponsal redacta la confirmación y se envía por Gmail al registrar la reserva.",
+            )
         if st.button(
             "Registrar reserva",
             use_container_width=True,
             disabled=not (resultado and resultado.get("paquete_id")),
         ):
-            _reservar(resultado, fecha, cliente)
+            _reservar(resultado, fecha, cliente, st.session_state.get("correo_cliente", ""), fake)
         if reserva:
             r = reserva["reserva"]
             st.markdown(
@@ -745,6 +760,12 @@ with columnas[1]:
                 unsafe_allow_html=True,
             )
             st.caption(f"Archivo: {Path(reserva['ruta']).name}")
+            correo_salida = reserva.get("correo")
+            if correo_salida:
+                if correo_salida.get("ok"):
+                    st.success(f"Confirmación enviada · {correo_salida['detalle']}")
+                else:
+                    st.warning(f"Reserva registrada, pero el correo no partió: {correo_salida['detalle']}")
 
 if consulta_resultado:
     with st.container(border=True):

@@ -109,6 +109,15 @@ con RAG y memoria, sin elegir paquete ni reservar. Si la consulta está fuera de
 ámbito de ecoturismo, muestra el mismo rechazo explícito con ejemplos, sin
 gastar LLM.
 
+Al registrar la reserva, el campo **Correo del cliente** activa la confirmación
+real por Gmail: el agente **Corresponsal** (`agent/corresponsal.py`) redacta el
+correo con Groq usando solo los datos de la reserva y del paquete (si el LLM
+falla o intenta colar un paquete/dato que no corresponde, cae a una plantilla
+determinista con los mismos datos) y `tools/correo.py` lo envía por SMTP.
+Configura en `.env` `SMTP_USER` (tu Gmail) y `SMTP_PASS` (contraseña de
+aplicación de Google, requiere 2FA). Sin esas claves la reserva se registra
+igual y la UI avisa que el correo no partió.
+
 Flujo Ballenas: caso rápido → **Preparar itinerario** → PAQ-005 → PAQ-003 con
 conflicto de guía visible. Flujo Kayak: caso rápido → PAQ-001 → **Registrar
 reserva**. Ejecuta `uv run python scripts/reset_demo.py` antes y después de la
@@ -119,9 +128,10 @@ Cuaderno con ejemplos paso a paso: `notebooks/demo.ipynb`.
 
 ## Pruebas
 
-- 28 pruebas automatizadas (`tests/`), 28/28 en esta máquina (2026-10-20):
+- 36 pruebas automatizadas (`tests/`), 36/36 en esta máquina (2026-10-20):
   RAG y replanificación, memoria y reserva, grafo LangGraph, construcción del
-  crew CrewAI (sin `kickoff`) y modo consulta. Requieren `chroma_db/` y red para Open-Meteo.
+  crew CrewAI (sin `kickoff`), modo consulta y correo de confirmación
+  (corresponsal + validación SMTP, sin red). Requieren `chroma_db/` y red para Open-Meteo.
 - 12 casos de evaluación (`tests/eval_dataset.json`): sin conflicto,
   replanificación por sendero/clima/guía/temporada, casos sin alternativa en el
   top-8 recuperado y citas. Resultado: 12/12.
