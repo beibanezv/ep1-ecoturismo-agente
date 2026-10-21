@@ -131,7 +131,7 @@ Cuaderno con ejemplos paso a paso: `notebooks/demo.ipynb`.
 
 ## Pruebas
 
-- 36 pruebas automatizadas (`tests/`), 36/36 en esta máquina (2026-10-20):
+- 37 pruebas automatizadas (`tests/`), 37/37 en esta máquina (2026-10-20):
   RAG y replanificación, memoria y reserva, grafo LangGraph, construcción del
   crew CrewAI (sin `kickoff`), modo consulta y correo de confirmación
   (corresponsal + validación SMTP, sin red). Requieren `chroma_db/` y red para Open-Meteo.

@@ -269,7 +269,7 @@ ep1-ecoturismo-agente/
   `test_dominio.py` (regla en prompts, frase con tildes y marcador): 37/37,
   evals 12/12. Verificado en vivo con Groq 120b (2 corridas): trace con
   `paquete_id: null`, texto sin marcador.
-- **2026-10-20 (6) — Correo de confirmación (rama feature/correo-confirmacion):**
+- **2026-10-20 (6) — Correo de confirmación (fusionado a main):**
   `agent/corresponsal.py` (agente Corresponsal: redacta con Groq solo con los
   datos de la reserva/paquete; si el LLM falla o menciona otro PAQ o faltan
   datos esenciales, cae a `plantilla_correo` determinista) +
@@ -277,5 +277,5 @@ ep1-ecoturismo-agente/
   suave sin `SMTP_USER`/`SMTP_PASS`). `app.py`: input "Correo del cliente"
   sobre Registrar reserva; muestra si la confirmación partió o por qué no.
   `.env.example` documenta SMTP de Gmail (contraseña de aplicación). Tests
-  `test_correo.py` 6/6 (suite 36/36), evals 12/12. Pendiente: credenciales
+  `test_correo.py` 6/6 (suite 37/37 tras el merge), evals 12/12. Pendiente: credenciales
   reales en `.env` para probar el envío end-to-end.
