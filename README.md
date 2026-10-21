@@ -23,7 +23,10 @@ honestamente sin forzar un paquete.
    `logs/trace.jsonl` para trazabilidad.
 
 Si la consulta no tiene relación con turismo, el programa lo indica y no arma
-itinerario (puerta fuera-de-dominio por distancia Chroma).
+itinerario (puerta fuera-de-dominio por distancia Chroma). Si pide un destino
+fuera del sur de Chile (p. ej. Viña del Mar o Valparaíso), rechaza con
+honestidad: la agencia no cubre esa zona y nunca ofrece un paquete de otra
+región solo porque la actividad calce.
 
 ## Arquitectura (EP2)
 
