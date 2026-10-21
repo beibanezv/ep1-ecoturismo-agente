@@ -264,3 +264,13 @@ ep1-ecoturismo-agente/
   aclara que la regla 8 no aplica en replan (alternativa ya validada).
   Tests nuevos en `test_dominio.py` (regla en prompts + veto del top-1):
   30/30, evals 12/12.
+- **2026-10-20 (6) — Correo de confirmación (rama feature/correo-confirmacion):**
+  `agent/corresponsal.py` (agente Corresponsal: redacta con Groq solo con los
+  datos de la reserva/paquete; si el LLM falla o menciona otro PAQ o faltan
+  datos esenciales, cae a `plantilla_correo` determinista) +
+  `tools/correo.py` (`enviar_correo` con `smtplib` SSL, valida destino y falla
+  suave sin `SMTP_USER`/`SMTP_PASS`). `app.py`: input "Correo del cliente"
+  sobre Registrar reserva; muestra si la confirmación partió o por qué no.
+  `.env.example` documenta SMTP de Gmail (contraseña de aplicación). Tests
+  `test_correo.py` 6/6 (suite 36/36), evals 12/12. Pendiente: credenciales
+  reales en `.env` para probar el envío end-to-end.
