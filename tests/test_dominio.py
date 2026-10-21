@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from agent.llm_client import ClienteFalso, RespuestaLLM
-from agent.prompts import FRASE_SIN_DATOS, SISTEMA_BASE, SISTEMA_CONSULTA
+from agent.prompts import MARCADOR_SIN_COBERTURA, SISTEMA_BASE, SISTEMA_CONSULTA
 from agent.reasoning_loop import AgentePlanificador
 from agent.trace import Trazador
 
@@ -64,8 +64,13 @@ class ClienteQueRechaza(ClienteFalso):
     """Simula al LLM real aplicando la regla 3 ante un destino fuera de cobertura."""
 
     def completar(self, sistema, usuario, on_chunk=None):
+        # Texto con tildes, como respondio Groq: el veto debe comparar normalizado.
         return RespuestaLLM(
-            texto=f'"{FRASE_SIN_DATOS}" porque la zona pedida esta fuera de la cobertura de la agencia.',
+            texto=(
+                'No tengo información suficiente en la base de conocimiento interna '
+                'para ofrecerle un paquete de kayak en Viña del Mar, ya que la zona '
+                'está fuera de la cobertura de la agencia.'
+            ),
             modelo="cliente-rechaza",
         )
 
@@ -82,3 +87,25 @@ def test_negacion_honesta_veta_el_top1(tmp_path):
     eventos = [json.loads(l) for l in Path(r.archivo_trace).read_text(encoding="utf-8").strip().split("\n")]
     finales = [e for e in eventos if e["tipo"] == "respuesta_final"]
     assert finales and finales[-1]["paquete_id"] is None
+
+
+class ClienteConMarcador(ClienteFalso):
+    """Simula al LLM real: regla 8, respuesta empieza con el marcador."""
+
+    def completar(self, sistema, usuario, on_chunk=None):
+        return RespuestaLLM(
+            texto=(
+                f"{MARCADOR_SIN_COBERTURA} No tenemos paquetes de kayak en Viña del Mar: "
+                "la agencia opera solo en el sur de Chile."
+            ),
+            modelo="cliente-marcador",
+        )
+
+
+def test_marcador_sin_cobertura_veta_y_se_oculta(tmp_path):
+    trazador = Trazador(tmp_path / "trace.jsonl")
+    agente = AgentePlanificador(llm=ClienteConMarcador(), trazador=trazador)
+    r = agente.planificar("kayak suave para principiantes en Chiloe", fecha="2026-12-08")
+    assert r.paquete_id is None
+    assert MARCADOR_SIN_COBERTURA not in r.texto
+    assert "sur de Chile" in r.texto
