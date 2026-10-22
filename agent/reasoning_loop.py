@@ -126,7 +126,17 @@ class AgentePlanificador:
         pedido = consulta + (f" Fecha del viaje: {fecha}." if fecha else "")
         usuario = armar_usuario(pedido, fragmentos, herramientas or None, tarea=tarea)
         respuesta = self.llm.completar(sistema, usuario, on_chunk=on_chunk)
+        rechazo = (
+            MARCADOR_SIN_COBERTURA in respuesta.texto
+            or _sin_tildes(FRASE_SIN_DATOS) in _sin_tildes(respuesta.texto)
+        )
         texto = REGEX_MARCADOR.sub("", respuesta.texto).strip()
+        if rechazo:
+            # El LLM nego el pedido (regla 3/8): ningun paquete es reservable,
+            # tampoco en las ramas de replan y consulta, que fijaban el id antes
+            # de leer la respuesta. Sin esto la UI habilita "Registrar reserva"
+            # sobre un paquete que el propio agente acaba de rechazar.
+            paquete_id = None
         fuentes = self._extraer_fuentes(texto, fragmentos, herramientas)
         self.trazador.registrar(
             "respuesta_final",

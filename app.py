@@ -48,6 +48,18 @@ CASO_ALERCE = {
     "cliente": "Ana",
     "sesion": "demo-ep2",
 }
+CASO_TORRES = {
+    "consulta": "trekking exigente en Torres del Paine, quiero hacer la base torres",
+    "fecha": "2026-11-05",
+    "cliente": "Ana",
+    "sesion": "demo-ep2",
+}
+CASO_VINA = {
+    "consulta": "kayak viña del mar diciembre",
+    "fecha": "2026-12-15",
+    "cliente": "Ana",
+    "sesion": "demo-ep2",
+}
 
 
 def _e(valor) -> str:
@@ -210,10 +222,19 @@ def _paquete_html(resultado: dict | None) -> str:
     paquete = _cargar_paquete(resultado.get("paquete_id"))
     if not paquete:
         detalle = resultado.get("detalle") or "sin conflicto registrado"
+        # B3: badge anti-alucinación con [SIN_COBERTURA] (rechazo geográfico)
+        badge_cobertura = ""
+        detalle_lower = detalle.lower()
+        if detalle and ("cobertura" in detalle_lower or "sur" in detalle_lower or "viña" in detalle_lower or "valparaíso" in detalle_lower or "santiago" in detalle_lower):
+            badge_cobertura = (
+                '<span style="display:inline-block;background:#b91c1c;color:#fff;padding:3px 8px;border-radius:4px;font-size:0.72rem;font-weight:700;margin-bottom:6px;letter-spacing:0.02em;">RECHAZADO · cobertura sur de Chile</span>'
+                '<p style="font-size:0.78rem;color:#a33;margin-top:4px;"><b>[SIN_COBERTURA]</b> El agente no inventa un paquete: rechaza la zona (Viña del Mar / Valparaíso / Santiago) porque está fuera del ámbito de la agencia del sur.</p>'
+            )
         return (
             '<div class="conflict"><div class="conflict-head">SIN ALTERNATIVA VIABLE</div>'
+            + badge_cobertura +
             f"<p>{_e(detalle)}</p>"
-            '<p class="minor">El agente no inventa un paquete: deja el conflicto visible.</p></div>'
+            + '<p class="minor">El agente no inventa un paquete: deja el conflicto visible.</p></div>'
         )
 
     original = _cargar_paquete(resultado.get("original_id"))
@@ -236,6 +257,32 @@ def _paquete_html(resultado: dict | None) -> str:
             '<span class="route-tag route-tag-ok">SIN CAMBIO</span></div></div>'
         )
 
+    # B1: diff antes/después del replan (fila por fila)
+    diff_html = ""
+    if original and original.get("id") != final_id:
+        def fila(label, v_old, v_new, marcado_old=False):
+            old_style = 'text-decoration:line-through;color:#a33;' if marcado_old else ''
+            return f'<tr><td class="label">{label}</td><td style="{old_style}">{v_old}</td><td style="font-weight:600;color:#232a26;">{v_new}</td></tr>'
+        o = original
+        f_ = paquete
+        senderos_old = ", ".join(o.get("senderos", []))
+        senderos_new = ", ".join(f_.get("senderos", []))
+        diff_html = (
+            '<div class="route"><span class="route-label">ANTES → DESPUÉS</span>'
+            '<table style="width:100%;border-collapse:collapse;font-size:0.82rem;color:#232a26;">'
+            '<thead><tr style="border-bottom:2px solid #b9aa94;"><th style="text-align:left;padding:4px 6px;">Aspecto</th><th style="text-align:left;padding:4px 6px;">Original</th><th style="text-align:left;padding:4px 6px;">Final</th></tr></thead>'
+            '<tbody>'
+            + fila("Paquete", o.get("id"), f_.get("id"), True)
+            + fila("Región", o.get("region", "—"), f_.get("region", "—"), True)
+            + fila("Temporada (meses)", ", ".join(o.get("temporada", [])), ", ".join(f_.get("temporada", [])))
+            + fila("Senderos", senderos_old or "—", senderos_new or "—")
+            + fila("Estado sendero", "verificado (puede ser cerrado)", "verificado (abierto/precaución)")
+            + fila("Guía", o.get("guia_asignado", "—"), f_.get("guia_asignado", "—"))
+            + fila("Precio CLP", _clp(o.get("precio_clp")), _clp(f_.get("precio_clp")))
+            + fila("Duración", f"{o.get('dias', '—')} días", f"{f_.get('dias', '—')} días")
+            + "</tbody></table></div>"
+        )
+    ruta_html += diff_html
     guia = GUIAS.get(paquete.get("guia_asignado"), {})
     guia_nombre = guia.get("nombre", paquete.get("guia_asignado", "—"))
     temporada = ", ".join(paquete.get("temporada", []))
@@ -488,6 +535,10 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
 
 
 def _reservar(resultado: dict | None, fecha: str, cliente: str, correo: str, fake: bool) -> None:
+    # Guard #2 (bug 1 del subagente): bloquea doble clic mientras SMTP+JSON corren
+    if st.session_state.get("reservando"):
+        return
+    st.session_state["reservando"] = True
     if not resultado or not resultado.get("paquete_id"):
         st.error("No hay un paquete final para reservar.")
         return
@@ -510,6 +561,7 @@ def _reservar(resultado: dict | None, fecha: str, cliente: str, correo: str, fak
         borrador = redactar_correo(salida["reserva"], llm)
         salida["correo"] = enviar_correo(correo.strip(), borrador["asunto"], borrador["cuerpo"])
     st.session_state["reserva"] = salida
+    st.session_state["reservando"] = False
     st.rerun()
 
 
@@ -683,7 +735,7 @@ with columnas[0]:
             "una verificación real de guía y una alternativa.</p>",
             unsafe_allow_html=True,
         )
-        casos = st.columns(3)
+        casos = st.columns(5)
         if casos[0].button("Ballenas · Corcovado", use_container_width=True):
             st.session_state.update(CASO_BALLENAS)
             for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
@@ -696,6 +748,16 @@ with columnas[0]:
             st.rerun()
         if casos[2].button("Alerce · Pto. Montt", use_container_width=True, help="Caso local: sendero en precaución y clima real de Puerto Montt (Open-Meteo) si la fecha está en rango."):
             st.session_state.update(CASO_ALERCE)
+            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
+                st.session_state.pop(clave, None)
+            st.rerun()
+        if casos[3].button("Torres · Base Torres", use_container_width=True, help="Caso de conflicto de sendero cerrado: el top-1 PAQ-002 trae 'senda-base-torres' cerrada; el replan busca alternativa en Magallanes (PAQ-003 o PAQ-009). Fecha dentro del rango de Open-Meteo (~14 d)."):
+            st.session_state.update(CASO_TORRES)
+            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
+                st.session_state.pop(clave, None)
+            st.rerun()
+        if casos[4].button("Viña · Rechazo cobertura", use_container_width=True, help="Caso anti-alucinación: 'kayak viña del mar' (fuera de cobertura sur) debe devolver [SIN_COBERTURA] con veto del top-1 RAG; sin inventar paquete."):
+            st.session_state.update(CASO_VINA)
             for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
                 st.session_state.pop(clave, None)
             st.rerun()
