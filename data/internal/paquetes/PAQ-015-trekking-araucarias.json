@@ -1,0 +1,19 @@
+{
+  "id": "PAQ-015",
+  "nombre": "Trekking a las araucarias milenarias de Conguillío",
+  "region": "Araucanía",
+  "tipo_actividad": "trekking",
+  "dificultad": "exigente",
+  "dias": 4,
+  "temporada": ["noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-002",
+  "capacidad_max": 6,
+  "precio_clp": 610000,
+  "resumen": "Ruta exigente por bosques de araucarias milenarias con ascenso a mirador panorámico; incluye interpretación ambiental del bosque templado andino y campamento en altura.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Llegada al parque, registro con CONAF y caminata de aclimatación por bosque nativo", "lugar": "Conguillío", "sendero": "senda-arucarias-llaima"},
+    {"dia": 2, "actividad": "Ascenso al mirador de araucarias milenarias; interpretación botánica y avistamiento de fauna local", "lugar": "Mirador Araucarias", "sendero": "senda-arucarias-llaima"},
+    {"dia": 3, "actividad": "Travesía entre araucarias con registro fotográfico; campamento en altura con vistas al lago", "lugar": "Lago Conguillío", "sendero": "senda-arucarias-llaima"},
+    {"dia": 4, "actividad": "Descenso tranquilo con cierre técnico y entrega de registro ambiental", "lugar": "Entrada parque", "sendero": null}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "PAQ-014",
+  "nombre": "Observación de aves y palafitos en Castro y Ancud",
+  "region": "Los Lagos",
+  "tipo_actividad": "observacion_fauna",
+  "dificultad": "principiante",
+  "dias": 2,
+  "temporada": ["noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-003",
+  "capacidad_max": 10,
+  "precio_clp": 195000,
+  "resumen": "Ruta breve para principiantes centrada en palafitos patrimoniales de Castro y avistamiento de aves marinas en la costa de Chiloé, con guía ornitóloga certificada.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Visita a palafitos de Castro y breve navegación por canal; introducción a identificación de aves costeras", "lugar": "Castro", "sendero": null},
+    {"dia": 2, "actividad": "Caminata por la costa de Lemuy con observación de aves; cierre en playa con registro de especies", "lugar": "Isla Lemuy", "sendero": "senda-costa-lemuy"}
+  ]
+}

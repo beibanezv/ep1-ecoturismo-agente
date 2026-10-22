@@ -1,0 +1,20 @@
+{
+  "id": "PAQ-016",
+  "nombre": "Trekking al Valle del Francés y Mirador del Paine",
+  "region": "Magallanes",
+  "tipo_actividad": "trekking",
+  "dificultad": "intermedio",
+  "dias": 5,
+  "temporada": ["noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-002",
+  "capacidad_max": 8,
+  "precio_clp": 745000,
+  "resumen": "Ruta clásica por el Valle del Francés con vistas al macizo del Paine, combinando trekking intermedio con interpretación glacial; requiere atención por río de deshielo en la tarde.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Llegada al refugio, registro y caminata corta de aclimatación por el valle inferior", "lugar": "Refugio Paine Grande", "sendero": null},
+    {"dia": 2, "actividad": "Ascenso al Valle del Francés con parada en mirador panorámico; interpretación del paisaje glacial", "lugar": "Valle del Francés", "sendero": "senda-valle-frances"},
+    {"dia": 3, "actividad": "Trekking al lago y observación de glaciares colgantes; regreso temprano por precaución de marea alta", "lugar": "Lago Grey", "sendero": "senda-lago-grey"},
+    {"dia": 4, "actividad": "Día de descanso activo con caminata suave por sendero abierto y registro fotográfico", "lugar": "Sendero base", "sendero": "senda-lago-grey"},
+    {"dia": 5, "actividad": "Cierre técnico, entrega de registro ambiental y traslado de salida", "lugar": "Refugio Paine Grande", "sendero": null}
+  ]
+}

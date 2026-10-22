@@ -1,0 +1,18 @@
+{
+  "id": "PAQ-013",
+  "nombre": "Observación de ballenas jorobadas en la bahía de Aysén",
+  "region": "Aysén",
+  "tipo_actividad": "observacion_fauna",
+  "dificultad": "intermedio",
+  "dias": 3,
+  "temporada": ["enero", "febrero", "marzo", "abril"],
+  "guia_asignado": "GUI-005",
+  "capacidad_max": 6,
+  "precio_clp": 520000,
+  "resumen": "Avistamiento de ballenas jorobadas en la bahía de Aysén con enfoque en identificación de cetáceos y ecología marina, guiado por biólogo marino certificado.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Llegada a Puerto Aysén, charla de ecología marina y reconocimiento del entorno costero; primer avistamiento desde la costa", "lugar": "Puerto Aysén", "sendero": null},
+    {"dia": 2, "actividad": "Salida en lancha al santuario de ballenas; registro fotográfico y observación de comportamiento de alimentación; regreso al atardecer", "lugar": "Bahía de Aysén", "sendero": "senda-glaciar-hualpahuenu"},
+    {"dia": 3, "actividad": "Trekking suave por el sendero del glaciar con interpretación ambiental; cierre con informe de especies observadas", "lugar": "Glaciar Hualpahuen", "sendero": "senda-glaciar-hualpahuenu"}
+  ]
+}
