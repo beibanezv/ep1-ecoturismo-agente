@@ -279,3 +279,4 @@ ep1-ecoturismo-agente/
   `.env.example` documenta SMTP de Gmail (contraseña de aplicación). Tests
   `test_correo.py` 6/6 (suite 37/37 tras el merge), evals 12/12. Pendiente: credenciales
   reales en `.env` para probar el envío end-to-end.
+- **2026-10-22 (6) - Demo wow + arreglo #2 y #3 (rama demo-wow-y-veto):** arreglo #2 (_reservar con guard reservando), B1 (ANTES -> DESPUES fila por fila), B2 (CASO_TORRES conflicto sendero cerrado), B3 (CASO_VINA badge [SIN_COBERTURA] anti-alucinacion + caso Viña). Commit 88732bb. main intacto.
