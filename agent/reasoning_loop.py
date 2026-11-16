@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agent.llm_client import ClienteGroq, ClienteLLM
+from agent.metricas import medir_llamada
 from agent.memoria import MemoriaAgente
 from agent.observabilidad import traceable
 from agent.prompts import (
@@ -159,6 +160,7 @@ class AgentePlanificador:
             modo=modo,
         )
 
+    @medir_llamada("planificar")
     @traceable("planificar")
     def planificar(
         self,

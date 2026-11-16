@@ -129,6 +129,14 @@ explícitamente.
 
 Cuaderno con ejemplos paso a paso: `notebooks/demo.ipynb`.
 
+### Panel de observabilidad
+
+Debajo de la conversación, la sección **Observabilidad** muestra la última
+corrida y el histórico de `logs/metricas.jsonl`: latencia total y por fase
+(según `t_ms` de `logs/trace.jsonl`), memoria pico (`tracemalloc`), tasa de
+error y percentiles p50/p95. El panel de **Trazabilidad** sigue mostrando los
+últimos 18 eventos del agente.
+
 ## Pruebas
 
 - 37 pruebas automatizadas (`tests/`), 37/37 en esta máquina (2026-10-20):

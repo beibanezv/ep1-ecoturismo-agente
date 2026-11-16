@@ -18,6 +18,7 @@ RAIZ = Path(__file__).resolve().parent
 load_dotenv(RAIZ / ".env")
 
 from agent.llm_client import ClienteFalso, ClienteLangChain
+from agent.metricas import fases_desde_trace, leer_metricas, resumen
 from agent.observabilidad import init_langsmith
 from agent.reasoning_loop import AgentePlanificador
 from agent.trace import Trazador
@@ -408,7 +409,7 @@ def _trace_html(resultado: dict | None, trace: list[dict]) -> str:
         detalle = " · ".join(
             f"{k}={str(v)[:80]}"
             for k, v in evento.items()
-            if k not in ("paso", "tipo", "hora_utc")
+            if k not in ("paso", "tipo", "hora_utc", "t_ms")
         )
         filas.append(
             '<div class="trace-row">'
@@ -426,6 +427,42 @@ def _trace_html(resultado: dict | None, trace: list[dict]) -> str:
     return _panel("Trazabilidad", "trace.jsonl", cuerpo)
 
 
+def _dashboard_html(resultado: dict | None, trace: list[dict]) -> str:
+    if not resultado:
+        return _panel(
+            "Observabilidad",
+            "latencia · errores · memoria",
+            _empty(
+                "El dashboard aparece después del itinerario",
+                "Métricas de la corrida, duración por fase y resumen acumulado.",
+            ),
+        )
+    mediciones = leer_metricas()
+    actual = mediciones[-1] if mediciones else {}
+    historico = resumen(mediciones)
+    fases = fases_desde_trace(trace)
+    max_ms = max((f["latencia_ms"] for f in fases), default=0) or 1
+    filas = "".join(
+        '<div class="fase-row">'
+        f'<span class="trace-type">{_e(f["de"])} → {_e(f["a"])}</span>'
+        f'<span class="trace-detail">{f["latencia_ms"]:.0f} ms</span>'
+        '<span class="fase-bar" style="width:'
+        f'{max(2, 100 * f["latencia_ms"] / max_ms):.0f}%"></span></div>'
+        for f in fases
+    )
+    cuerpo = (
+        f'<div class="kv"><span>Latencia total</span><b class="mono">{actual.get("latencia_ms", 0):.0f} ms</b></div>'
+        f'<div class="kv"><span>Memoria pico</span><b class="mono">{actual.get("memoria_pico_kb", 0):.0f} KB</b></div>'
+        f'<div class="kv"><span>Error</span><b class="mono">{_e(actual.get("error") or "ninguno")}</b></div>'
+        f'<div class="kv"><span>p50 / p95 ({historico.get("n", 0)} corridas)</span>'
+        f'<b class="mono">{historico.get("latencia_p50_ms", 0):.0f} / {historico.get("latencia_p95_ms", 0):.0f} ms</b></div>'
+        f'<div class="kv"><span>Tasa de error</span><b class="mono">{historico.get("tasa_error", 0) * 100:.0f}%</b></div>'
+        '<div class="sec-label">DURACIÓN POR FASE</div>'
+        + ('<div class="trace">' + filas + "</div>" if filas else '<p class="minor">Sin fases registradas.</p>')
+    )
+    return _panel("Observabilidad", "latencia · errores · memoria", cuerpo)
+
+
 def _header_html(resultado: dict | None, fake: bool) -> str:
     estado = "PROPUESTA LISTA" if resultado else "SIN PREPARAR"
     modo = "DETERMINISTA · SIN GROQ" if fake else "GROQ REAL"
@@ -441,7 +478,7 @@ def _header_html(resultado: dict | None, fake: bool) -> str:
         '<div class="intro"><p class="intro-copy">Un pedido entra como conversación; '
         "sale como un itinerario verificable, con la memoria de la sesión y una reserva "
         "trazable.</p>"
-        '<div class="intro-meta"><span>RAG · 12 paquetes</span>'
+        f'<div class="intro-meta"><span>RAG · {len(list((RAIZ / "data" / "internal" / "paquetes").glob("*.json")))} paquetes</span>'
         "<span>tools · clima / sendero / guía</span>"
         "<span>memoria · corto + largo plazo</span></div></div>"
     )
@@ -672,6 +709,8 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 .kv span { color: var(--dim); font: 600 0.6rem/1.45 var(--mono); text-transform: uppercase; }
 .kv b { font-weight: 500; }
 .trace { max-height: 15rem; overflow: auto; border-top: 1px solid var(--line); }
+.fase-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem; padding: 0.28rem 0; border-bottom: 1px dashed rgba(185,170,148,0.55); font: 0.6rem/1.4 var(--mono); }
+.fase-bar { grid-column: 1 / -1; height: 3px; background: var(--forest); border-radius: 2px; }
 .trace-row { display: grid; grid-template-columns: 1.7rem 6.8rem minmax(0, 1fr); gap: 0.35rem; padding: 0.28rem 0; border-bottom: 1px dashed rgba(185,170,148,0.55); font: 0.6rem/1.4 var(--mono); }
 .trace-step { color: var(--dim); }
 .trace-type { color: var(--forest); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -859,6 +898,8 @@ else:
         ),
         unsafe_allow_html=True,
     )
+
+st.markdown(_dashboard_html(resultado, trace), unsafe_allow_html=True)
 
 inferior = st.columns([1.15, 0.85], gap="large")
 with inferior[0]:
