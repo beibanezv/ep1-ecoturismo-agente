@@ -763,6 +763,25 @@ div[data-baseweb="textarea"] textarea { font-size: 0.78rem; line-height: 1.5; }
   .package-head h2 { font-size: 1.3rem; }
   .route-line { align-items: flex-start; }
 }
+
+/* Lote 1: el detalle técnico vive en el sidebar y el trabajo ocurre en un panel lateral. */
+section[data-testid="stSidebar"] { background: #EDE8DE; border-right: 1px solid #D8D0C2; }
+section[data-testid="stSidebar"] .side-brand { font-family: Fraunces, Georgia, serif; font-size: 1.45rem; color: var(--ink); margin: 0 0 .2rem; }
+section[data-testid="stSidebar"] .side-note { font-size: .78rem; color: #5C5348; margin: 0 0 1.2rem; }
+.stage-empty { border: 1px solid #D8D0C2; padding: 3rem 2rem; background: #FBF9F4; }
+.stage-empty h1 { font-family: Fraunces, Georgia, serif; font-size: clamp(1.8rem, 4vw, 2.9rem); font-weight: 500; line-height: 1.08; color: var(--ink); margin: 0 0 .8rem; }
+.stage-empty p { color: #4E463D; max-width: 52ch; line-height: 1.55; }
+.drawer-actions { margin: .7rem 0 1.4rem; }
+div[data-testid="stDialog"] {
+  left: auto !important; right: 0 !important; top: 0 !important; bottom: 0 !important;
+  width: min(540px, 94vw) !important; max-width: none !important; height: 100vh !important;
+  margin: 0 !important; border-radius: 0 !important; padding: 1.6rem 1.5rem !important;
+  animation: drawerIn 280ms cubic-bezier(.2,.8,.2,1) both !important;
+}
+@keyframes drawerIn { from { transform: translateX(24px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  div[data-testid="stDialog"] { animation: none !important; }
+}
 """
 
 st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
@@ -771,154 +790,181 @@ for clave, valor in CASO_BALLENAS.items():
     st.session_state.setdefault(clave, valor)
 
 header_slot = st.empty()
-st.markdown('<p class="hint">La propuesta se arma con RAG + tools; si algo falla, el agente replanifica y deja el conflicto visible.</p>', unsafe_allow_html=True)
 
 resultado = st.session_state.get("resultado")
 consulta_resultado = st.session_state.get("consulta_resultado")
 trace = st.session_state.get("trace", [])
 reserva = st.session_state.get("reserva")
+drawer = st.session_state.get("drawer")
 
-columnas = st.columns([0.9, 1.35], gap="large")
-with columnas[0]:
-    with st.container(border=True):
-        st.markdown('<p class="panel-title">SOLICITUD</p>', unsafe_allow_html=True)
-        st.markdown(
-            '<p class="panel-copy">Tres casos listos para la demo, con Puerto Montt como ciudad base. El segundo fuerza '
-            "una verificación real de guía y una alternativa.</p>",
-            unsafe_allow_html=True,
-        )
-        casos = st.columns(5)
-        if casos[0].button("Ballenas · Corcovado", use_container_width=True):
-            st.session_state.update(CASO_BALLENAS)
-            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
-                st.session_state.pop(clave, None)
-            st.rerun()
-        if casos[1].button("Kayak · Chiloé", use_container_width=True):
-            st.session_state.update(CASO_KAYAK)
-            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
-                st.session_state.pop(clave, None)
-            st.rerun()
-        if casos[2].button("Alerce · Pto. Montt", use_container_width=True, help="Caso local: sendero en precaución y clima real de Puerto Montt (Open-Meteo) si la fecha está en rango."):
-            st.session_state.update(CASO_ALERCE)
-            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
-                st.session_state.pop(clave, None)
-            st.rerun()
-        if casos[3].button("Torres · Base Torres", use_container_width=True, help="Caso de conflicto de sendero cerrado: el top-1 PAQ-002 trae 'senda-base-torres' cerrada; el replan busca alternativa en Magallanes (PAQ-003 o PAQ-009). Fecha dentro del rango de Open-Meteo (~14 d)."):
-            st.session_state.update(CASO_TORRES)
-            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
-                st.session_state.pop(clave, None)
-            st.rerun()
-        if casos[4].button("Viña · Rechazo cobertura", use_container_width=True, help="Caso anti-alucinación: 'kayak viña del mar' (fuera de cobertura sur) debe devolver [SIN_COBERTURA] con veto del top-1 RAG; sin inventar paquete."):
-            st.session_state.update(CASO_VINA)
-            for clave in ("resultado", "trace", "reserva", "consulta_resultado"):
-                st.session_state.pop(clave, None)
-            st.rerun()
+CASOS_UI = [
+    ("ballenas", "Ballenas · Corcovado", CASO_BALLENAS, "Observación de fauna en Los Lagos."),
+    ("kayak", "Kayak · Chiloé", CASO_KAYAK, "Kayak suave para principiantes."),
+    ("alerce", "Alerce · Pto. Montt", CASO_ALERCE, "Sendero en precaución y clima real si la fecha está en rango."),
+    ("torres", "Torres · Base Torres", CASO_TORRES, "Sendero cerrado: el agente replanifica y muestra el diff."),
+    ("vina", "Viña · Rechazo", CASO_VINA, "Fuera de cobertura: veto del top-1 del RAG."),
+]
 
-        consulta = st.text_area("Pedido del cliente", height=104, key="consulta")
-        fechas = st.columns([1.1, 0.9])
-        with fechas[0]:
-            fecha = st.text_input("Fecha del viaje (ISO)", key="fecha")
-        with fechas[1]:
-            cliente = st.text_input("Cliente", key="cliente")
-        sesion = st.text_input("Sesión", key="sesion")
-        fake = st.toggle(
-            "Modo determinista",
-            value=False,
-            help="Usa ClienteFalso: reproduce el pipeline sin red ni cuota Groq.",
-        )
-        if fake:
-            st.markdown('<span class="chip" style="color:var(--ochre);border-color:rgba(138,90,31,.45)">SIN GROQ</span>', unsafe_allow_html=True)
-        botones = st.columns(2)
-        with botones[0]:
-            if st.button("Preparar itinerario", type="primary", use_container_width=True):
-                _ejecutar(consulta, fecha, cliente, sesion, fake)
-        with botones[1]:
-            if st.button(
-                "Consultar",
-                use_container_width=True,
-                help="Responde una duda con RAG y memoria. No arma itinerario ni reserva.",
-            ):
-                _consultar(consulta, fecha, cliente, sesion, fake)
+with st.sidebar:
+    st.markdown('<p class="side-brand">Mesa de Viaje</p>', unsafe_allow_html=True)
+    st.markdown('<p class="side-note">Agencia boutique · sur de Chile</p>', unsafe_allow_html=True)
+    st.markdown("**Casos de demostración**")
+    for clave_caso, etiqueta, caso, ayuda in CASOS_UI:
+        if st.button(etiqueta, key=f"caso_{clave_caso}", help=ayuda, use_container_width=True):
+            st.session_state.update(caso)
+            for clave_limpia in ("resultado", "trace", "reserva", "consulta_resultado"):
+                st.session_state.pop(clave_limpia, None)
+            st.rerun()
+    st.divider()
+    fecha = st.text_input("Fecha del viaje (ISO)", key="fecha")
+    cliente = st.text_input("Cliente", key="cliente")
+    sesion = st.text_input("Sesión", key="sesion")
+    fake = st.toggle(
+        "Modo determinista",
+        help="ClienteFalso y clima fijo: sin red, sin cuota y sin correo real.",
+    )
+    with st.expander("Detalle técnico"):
+        st.caption("RAG · 16 paquetes · ChromaDB · LangGraph")
+        st.caption("Clima Open-Meteo real cuando la fecha está en rango.")
+        st.caption(f"Backend: {'determinista' if fake else 'Groq · gpt-oss-120b'}")
 
 header_slot.markdown(_header_html(resultado, fake), unsafe_allow_html=True)
 
-with columnas[1]:
-    with st.container(border=True):
-        st.markdown('<p class="panel-title">PROPUESTA</p>', unsafe_allow_html=True)
-        st.markdown(_paquete_html(resultado), unsafe_allow_html=True)
-        if resultado and resultado.get("paquete_id"):
-            puntos = _puntos_paquete(resultado["paquete_id"])
-            if puntos:
-                st.markdown('<p class="sec-label">UBICACIONES DEL ITINERARIO</p>', unsafe_allow_html=True)
-                st.map(pd.DataFrame([{"lat": p["lat"], "lon": p["lon"]} for p in puntos]))
-                st.caption(" · ".join(f'D{p["dia"]}: {p["lugar"]}' for p in puntos))
-        if resultado and resultado.get("paquete_id"):
+acciones = st.columns([1.35, 1, 1, 1], gap="small")
+if acciones[0].button("Preparar itinerario", type="primary", use_container_width=True):
+    st.session_state["drawer"] = "planificar"
+    st.rerun()
+if acciones[1].button("Lectura", use_container_width=True):
+    st.session_state["drawer"] = "lectura"
+    st.rerun()
+if acciones[2].button("Pulso", use_container_width=True):
+    st.session_state["drawer"] = "pulso"
+    st.rerun()
+if acciones[3].button(
+    "Reservar",
+    use_container_width=True,
+    disabled=not (resultado and resultado.get("paquete_id")),
+):
+    st.session_state["drawer"] = "reservar"
+    st.rerun()
+
+if resultado and resultado.get("paquete_id"):
+    st.markdown(_paquete_html(resultado), unsafe_allow_html=True)
+    puntos = _puntos_paquete(resultado["paquete_id"])
+    if puntos:
+        with st.expander("Ubicaciones del itinerario"):
+            st.map(pd.DataFrame([{"lat": p["lat"], "lon": p["lon"]} for p in puntos]))
+            st.caption(" · ".join(f'D{p["dia"]}: {p["lugar"]}' for p in puntos))
+    if reserva:
+        r = reserva["reserva"]
+        st.markdown(
+            '<div class="ok-line"><span class="dot ok"></span>'
+            f'Reserva registrada: <b class="mono">{_e(r.get("paquete_id"))}</b> · '
+            f'{_e(r.get("fecha"))} · {_e(r.get("cliente"))}</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(f"Archivo: {Path(reserva['ruta']).name}")
+        correo_salida = reserva.get("correo")
+        if correo_salida:
+            if correo_salida.get("ok"):
+                st.success(f"Confirmación enviada · {correo_salida['detalle']}")
+            else:
+                st.warning(f"Reserva registrada, pero el correo no partió: {correo_salida['detalle']}")
+else:
+    st.markdown(
+        '<div class="stage-empty"><h1>Una ruta que se puede defender.</h1>'
+        "<p>Elegí un caso a la izquierda y prepará un itinerario. Cada recomendación llega con "
+        "sus fuentes, el conflicto que la motivó y la alternativa validada.</p></div>",
+        unsafe_allow_html=True,
+    )
+
+@st.dialog("Planificar")
+def _dialog_planificar(fecha, cliente, sesion, fake):
+        consulta = st.text_area(
+            "Pedido del cliente",
+            value=st.session_state.get("consulta", ""),
+            height=120,
+        )
+        if st.button("Preparar itinerario", type="primary", use_container_width=True):
+            st.session_state["drawer"] = None
+            _ejecutar(consulta, fecha, cliente, sesion, fake)
+        if st.button(
+            "Consultar",
+            use_container_width=True,
+            help="Responde una duda con RAG y memoria. No arma itinerario ni reserva.",
+        ):
+            st.session_state["drawer"] = None
+            _consultar(consulta, fecha, cliente, sesion, fake)
+        if st.button("Cerrar", use_container_width=True):
+            st.session_state["drawer"] = None
+            st.rerun()
+
+@st.dialog("Lectura del agente")
+def _dialog_lectura(consulta_resultado, resultado):
+        if consulta_resultado:
+            if consulta_resultado.get("fuera_de_dominio"):
+                st.warning(consulta_resultado["texto"])
+            else:
+                st.markdown(consulta_resultado["texto"])
+                if consulta_resultado.get("fuentes"):
+                    st.caption("Fuentes: " + ", ".join(consulta_resultado["fuentes"]))
+            st.caption(f"Modelo: {consulta_resultado.get('modelo', '—')}")
+        if resultado:
+            st.markdown(resultado.get("texto", "Sin respuesta."))
+            st.caption(f"Modelo: {resultado.get('modelo', '—')}")
+        else:
+            st.markdown(
+                _empty(
+                    "La explicación aparece con la propuesta",
+                    "El agente cita cada decisión y muestra el conflicto que la motivó.",
+                ),
+                unsafe_allow_html=True,
+            )
+        if st.button("Cerrar", use_container_width=True):
+            st.session_state["drawer"] = None
+            st.rerun()
+
+
+@st.dialog("Pulso")
+def _dialog_pulso(resultado, trace, sesion):
+        st.markdown(_dashboard_html(resultado, trace), unsafe_allow_html=True)
+        st.markdown(_memoria_html(sesion), unsafe_allow_html=True)
+        st.markdown(_trace_html(resultado, trace), unsafe_allow_html=True)
+        if st.button("Cerrar", use_container_width=True):
+            st.session_state["drawer"] = None
+            st.rerun()
+
+
+@st.dialog("Reservar")
+def _dialog_reservar(resultado, fecha, cliente, fake):
+        if not (resultado and resultado.get("paquete_id")):
+            st.warning("Prepará un itinerario antes de registrar una reserva.")
+        else:
+            st.caption(
+                f'{resultado["paquete_id"]} · {fecha} · {cliente}'
+            )
             st.text_input(
                 "Correo del cliente",
                 key="correo_cliente",
                 placeholder="<EMAIL>",
-                help="Si lo completas, el Corresponsal redacta la confirmación y se envía por Gmail al registrar la reserva.",
+                help="Si lo completás, el Corresponsal redacta la confirmación.",
             )
-        if st.button(
-            "Registrar reserva",
-            use_container_width=True,
-            disabled=not (resultado and resultado.get("paquete_id")),
-        ):
-            _reservar(resultado, fecha, cliente, st.session_state.get("correo_cliente", ""), fake)
-        if reserva:
-            r = reserva["reserva"]
-            st.markdown(
-                '<div class="ok-line"><span class="dot ok"></span>'
-                f'Reserva registrada: <b class="mono">{_e(r.get("paquete_id"))}</b> · '
-                f'{_e(r.get("fecha"))} · {_e(r.get("cliente"))}</div>',
-                unsafe_allow_html=True,
-            )
-            st.caption(f"Archivo: {Path(reserva['ruta']).name}")
-            correo_salida = reserva.get("correo")
-            if correo_salida:
-                if correo_salida.get("ok"):
-                    st.success(f"Confirmación enviada · {correo_salida['detalle']}")
-                else:
-                    st.warning(f"Reserva registrada, pero el correo no partió: {correo_salida['detalle']}")
+            if st.button("Registrar reserva", type="primary", use_container_width=True):
+                st.session_state["drawer"] = None
+                _reservar(resultado, fecha, cliente, st.session_state.get("correo_cliente", ""), fake)
+        if st.button("Cerrar", use_container_width=True):
+            st.session_state["drawer"] = None
+            st.rerun()
 
-if consulta_resultado:
-    with st.container(border=True):
-        st.markdown('<p class="panel-title">CONSULTA</p>', unsafe_allow_html=True)
-        if consulta_resultado.get("fuera_de_dominio"):
-            st.warning(consulta_resultado["texto"])
-        else:
-            st.markdown(consulta_resultado["texto"])
-            if consulta_resultado.get("fuentes"):
-                st.caption("Fuentes: " + ", ".join(consulta_resultado["fuentes"]))
-        st.caption(f"Modelo: {consulta_resultado.get('modelo', '—')}")
 
-if resultado:
-    texto = resultado.get("texto", "Sin respuesta.")
-    sin_info = "No tengo informaci" in texto
-    with st.expander(
-        f"Lectura del agente · {resultado.get('modelo')}", expanded=not sin_info
-    ):
-        st.markdown(texto)
-else:
-    st.markdown(
-        _panel(
-            "Lectura del agente",
-            "pendiente",
-            _empty(
-                "La explicación aparece con la propuesta",
-                "El agente cita cada decisión y muestra el conflicto que la motivó.",
-            ),
-        ),
-        unsafe_allow_html=True,
-    )
-
-st.markdown(_dashboard_html(resultado, trace), unsafe_allow_html=True)
-
-inferior = st.columns([1.15, 0.85], gap="large")
-with inferior[0]:
-    st.markdown(_memoria_html(sesion), unsafe_allow_html=True)
-with inferior[1]:
-    st.markdown(_trace_html(resultado, trace), unsafe_allow_html=True)
+if drawer == "planificar":
+    _dialog_planificar(fecha, cliente, sesion, fake)
+if drawer == "lectura":
+    _dialog_lectura(consulta_resultado, resultado)
+if drawer == "pulso":
+    _dialog_pulso(resultado, trace, sesion)
+if drawer == "reservar":
+    _dialog_reservar(resultado, fecha, cliente, fake)
 
 st.markdown(
     '<p class="footer">Paquetes, guías y estado de senderos simulados con fines académicos; '
