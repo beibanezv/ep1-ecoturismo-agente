@@ -3,6 +3,7 @@
 Uso: .venv\\Scripts\\python.exe scripts/gen_informe_ep3.py
 """
 
+import argparse
 import re
 from pathlib import Path
 
@@ -10,9 +11,16 @@ from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Cm, Pt, RGBColor
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--md", default="INFORME_EP3.md")
+parser.add_argument("--docx", default="EP3_ISY0101_Informe.docx")
+parser.add_argument("--font", type=float, default=8.5)
+parser.add_argument("--img-width", type=float, default=13.5)
+args = parser.parse_args()
+
 DOCS = Path(__file__).resolve().parent.parent / "docs"
-MD = DOCS / "INFORME_EP3.md"
-SALIDA = DOCS / "EP3_ISY0101_Informe.docx"
+MD = DOCS / args.md
+SALIDA = DOCS / args.docx
 
 doc = Document()
 seccion = doc.sections[0]
@@ -21,7 +29,7 @@ seccion.left_margin = seccion.right_margin = Cm(1.5)
 
 estilo = doc.styles["Normal"]
 estilo.font.name = "Calibri"
-estilo.font.size = Pt(8.5)
+estilo.font.size = Pt(args.font)
 estilo.paragraph_format.space_after = Pt(3)
 estilo.paragraph_format.line_spacing = 1.0
 
@@ -77,7 +85,7 @@ while i < len(lineas):
         if archivo.exists():
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p.add_run().add_picture(str(archivo), width=Cm(13.5))
+            p.add_run().add_picture(str(archivo), width=Cm(args.img_width))
         continue
     if linea.startswith("|"):
         celdas = [c.strip() for c in linea.strip("|").split("|")]
@@ -100,7 +108,7 @@ while i < len(lineas):
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         r = p.add_run(linea.strip("*"))
         r.italic = True
-        r.font.size = Pt(8.5)
+        r.font.size = Pt(args.font)
         continue
     if re.match(r"^\d+\. ", linea):
         p = doc.add_paragraph(style="List Number")
@@ -111,7 +119,7 @@ while i < len(lineas):
         p.paragraph_format.left_indent = Cm(0.8)
         p.paragraph_format.first_line_indent = Cm(-0.8)
         for run in p.runs:
-            run.font.size = Pt(8.5)
+            run.font.size = Pt(args.font)
     enriquecer(p, linea)
 
 doc.save(SALIDA)

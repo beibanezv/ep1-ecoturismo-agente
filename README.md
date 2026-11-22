@@ -170,6 +170,16 @@ error y percentiles p50/p95. El panel de **Trazabilidad** sigue mostrando los
   (media 410,08 ms, p50 365,72 ms, p95 545,89 ms, 0 % de error).
 - Captura real del panel: `docs/dashboard_ep3.png`.
 
+## Entregables EFT
+
+- Informe académico: `docs/EFT_ISY0101_Informe.pdf` y `.docx`, con diagramas,
+  tablas de resultados y declaración de uso de IA.
+- Notebook de Colab con todo el código y los datos: `notebooks/EFT_ISY0101_Colab.ipynb`
+  (generado por `scripts/gen_notebook_eft.py`).
+- Guion de defensa individual de 10 minutos: `docs/GUION_DEFENSA_EFT.md`.
+- Pendiente antes de entregar: completar nombre, sección, docente y las dos
+  reflexiones personales del informe (redactadas sin IA).
+
 ## Notas
 
 - El estado de senderos es simulado (no existe API pública) y el clima solo
