@@ -249,7 +249,6 @@ def _paquete_html(resultado: dict | None) -> str:
             f'<span class="route-old mono">{_e(original.get("id"))}</span>'
             '<span class="route-arrow">→</span>'
             f'<span class="route-new mono">{_e(final_id)}</span>'
-            '<span class="route-tag">REPLANIFICADO</span>'
             "</div></div>"
         )
     elif original:
@@ -259,30 +258,32 @@ def _paquete_html(resultado: dict | None) -> str:
             '<span class="route-tag route-tag-ok">SIN CAMBIO</span></div></div>'
         )
 
-    # B1: diff antes/después del replan (fila por fila)
+    # B1: diff antes/después del replan (comparación lado a lado)
     diff_html = ""
     if original and original.get("id") != final_id:
-        def fila(label, v_old, v_new, marcado_old=False):
-            old_style = 'text-decoration:line-through;color:#a33;' if marcado_old else ''
-            return f'<tr><td class="label">{label}</td><td style="{old_style}">{v_old}</td><td style="font-weight:600;color:#232a26;">{v_new}</td></tr>'
-        o = original
-        f_ = paquete
-        senderos_old = ", ".join(o.get("senderos", []))
-        senderos_new = ", ".join(f_.get("senderos", []))
+        o, f_ = original, paquete
+        campos = [
+            ("Paquete", o.get("id"), f_.get("id")),
+            ("Región", o.get("region", "—"), f_.get("region", "—")),
+            ("Temporada", ", ".join(o.get("temporada", [])), ", ".join(f_.get("temporada", []))),
+            ("Senderos", ", ".join(o.get("senderos", [])) or "—", ", ".join(f_.get("senderos", [])) or "—"),
+            ("Guía", o.get("guia_asignado", "—"), f_.get("guia_asignado", "—")),
+            ("Precio", _clp(o.get("precio_clp")), _clp(f_.get("precio_clp"))),
+            ("Duración", f"{o.get('dias', '—')} días", f"{f_.get('dias', '—')} días"),
+        ]
+        def columna(titulo, indice, clase):
+            filas = "".join(
+                f'<div class="compare-row"><span>{_e(etiqueta)}</span><span>{_e(valores[indice])}</span></div>'
+                for etiqueta, *valores in campos
+            )
+            return f'<div class="compare-col {clase}"><h4>{titulo}</h4>{filas}</div>'
         diff_html = (
-            '<div class="route"><span class="route-label">ANTES → DESPUÉS</span>'
-            '<table style="width:100%;border-collapse:collapse;font-size:0.82rem;color:#232a26;">'
-            '<thead><tr style="border-bottom:2px solid #b9aa94;"><th style="text-align:left;padding:4px 6px;">Aspecto</th><th style="text-align:left;padding:4px 6px;">Original</th><th style="text-align:left;padding:4px 6px;">Final</th></tr></thead>'
-            '<tbody>'
-            + fila("Paquete", o.get("id"), f_.get("id"), True)
-            + fila("Región", o.get("region", "—"), f_.get("region", "—"), True)
-            + fila("Temporada (meses)", ", ".join(o.get("temporada", [])), ", ".join(f_.get("temporada", [])))
-            + fila("Senderos", senderos_old or "—", senderos_new or "—")
-            + fila("Estado sendero", "verificado (puede ser cerrado)", "verificado (abierto/precaución)")
-            + fila("Guía", o.get("guia_asignado", "—"), f_.get("guia_asignado", "—"))
-            + fila("Precio CLP", _clp(o.get("precio_clp")), _clp(f_.get("precio_clp")))
-            + fila("Duración", f"{o.get('dias', '—')} días", f"{f_.get('dias', '—')} días")
-            + "</tbody></table></div>"
+            '<div class="compare"><div class="compare-head"><span>ANTES → DESPUÉS</span>'
+            '<span class="compare-tag">REPLANIFICADO</span></div>'
+            '<div class="compare-grid">'
+            + columna("ANTES", 0, "compare-old")
+            + columna("DESPUÉS", 1, "compare-new")
+            + "</div></div>"
         )
     ruta_html += diff_html
     guia = GUIAS.get(paquete.get("guia_asignado"), {})
@@ -580,6 +581,34 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
     st.rerun()
 
 
+def _voucher_texto(resultado: dict | None, reserva: dict) -> str:
+    r = reserva["reserva"]
+    paquete = _cargar_paquete(r.get("paquete_id")) or {}
+    guia = GUIAS.get(paquete.get("guia_asignado"), {})
+    lineas = [
+        "MESA DE VIAJE · VOUCHER DE RESERVA",
+        f"Código: {Path(reserva['ruta']).stem}",
+        f"Paquete: {r.get('paquete_id', '—')}",
+        f"Nombre: {r.get('paquete_nombre', '—')}",
+        f"Cliente: {r.get('cliente', '—')}",
+        f"Fecha: {r.get('fecha', '—')}",
+        f"Región: {paquete.get('region', '—')}",
+        f"Guía: {guia.get('nombre', paquete.get('guia_asignado', '—'))}",
+        f"Precio: {_clp(paquete.get('precio_clp'))}",
+        "Itinerario:",
+    ]
+    for dia in paquete.get("itinerario", []):
+        lugar = dia.get("lugar", "—")
+        sendero = dia.get("sendero")
+        detalle = f"{lugar} · {sendero}" if sendero else lugar
+        lineas.append(f"  D{dia.get('dia', '—')}: {dia.get('actividad', '—')} ({detalle})")
+    correo_salida = reserva.get("correo")
+    if correo_salida:
+        estado = "confirmación enviada" if correo_salida.get("ok") else "correo no enviado"
+        lineas.append(f"Correo: {estado} · {correo_salida.get('detalle', '')}")
+    return "\n".join(lineas) + "\n"
+
+
 def _reservar(resultado: dict | None, fecha: str, cliente: str, correo: str, fake: bool) -> None:
     # Guard #2 (bug 1 del subagente): bloquea doble clic mientras SMTP+JSON corren
     if st.session_state.get("reservando"):
@@ -700,6 +729,23 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 .route-arrow { color: var(--terra); font-size: 0.95rem; }
 .route-tag { padding: 0.1rem 0.32rem; border: 1px solid rgba(164,79,54,0.4); color: var(--terra); font: 600 0.56rem/1.3 var(--mono); letter-spacing: 0.06em; }
 .route-tag-ok { border-color: rgba(45,88,71,0.4); color: var(--forest); }
+.compare { margin-top: 0.75rem; border: 1px solid var(--line-strong); background: var(--panel); }
+.compare-head { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); color: var(--muted); font: 600 0.58rem/1.3 var(--mono); letter-spacing: 0.08em; }
+.compare-tag { color: var(--terra); }
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.compare-col { min-width: 0; padding: 0.55rem 0.6rem; }
+.compare-col + .compare-col { border-left: 1px solid var(--line); }
+.compare-col h4 { margin: 0 0 0.45rem; color: var(--muted); font: 600 0.58rem/1.3 var(--mono); letter-spacing: 0.08em; }
+.compare-row { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr); gap: 0.4rem; padding: 0.24rem 0; border-top: 1px dashed var(--line); font-size: 0.73rem; line-height: 1.35; }
+.compare-row:first-of-type { border-top: 0; }
+.compare-row span:first-child { color: var(--dim); }
+.compare-old .compare-row span:last-child { color: #8b4f45; text-decoration: line-through; overflow-wrap: anywhere; }
+.compare-new .compare-row span:last-child { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.voucher { margin-top: 1rem; border: 1px solid var(--forest); background: var(--panel); padding: 0.8rem 0.9rem; }
+.voucher-head { display: flex; justify-content: space-between; gap: 0.6rem; align-items: baseline; color: var(--forest); font: 600 0.62rem/1.3 var(--mono); letter-spacing: 0.08em; }
+.voucher h3 { margin: 0.35rem 0 0.4rem; font-family: Fraunces, Georgia, serif; font-size: 1.1rem; font-weight: 500; color: var(--ink); }
+.voucher p { margin: 0.15rem 0; color: var(--muted); font-size: 0.73rem; line-height: 1.5; }
+.voucher code { font-family: var(--mono); color: var(--ink); }
 .itinerary { border-top: 1px solid var(--line); }
 .day { display: grid; grid-template-columns: 2.3rem minmax(0, 1fr); gap: 0.55rem; padding: 0.5rem 0; border-bottom: 1px dashed rgba(185,170,148,0.6); }
 .day:last-child { border-bottom: 0; }
@@ -781,6 +827,10 @@ div[data-testid="stDialog"] {
 @keyframes drawerIn { from { transform: translateX(24px); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   div[data-testid="stDialog"] { animation: none !important; }
+}
+@media (max-width: 700px) {
+  .compare-grid { grid-template-columns: 1fr; }
+  .compare-col + .compare-col { border-left: 0; border-top: 1px solid var(--line); }
 }
 """
 
@@ -870,6 +920,26 @@ if resultado and resultado.get("paquete_id"):
                 st.success(f"Confirmación enviada · {correo_salida['detalle']}")
             else:
                 st.warning(f"Reserva registrada, pero el correo no partió: {correo_salida['detalle']}")
+        voucher = _voucher_texto(resultado, reserva)
+        paquete_reserva = _cargar_paquete(r.get("paquete_id")) or {}
+        guia_reserva = GUIAS.get(paquete_reserva.get("guia_asignado"), {})
+        st.markdown(
+            '<div class="voucher">'
+            '<div class="voucher-head"><span>VOUCHER DE RESERVA</span>'
+            f'<code>{_e(Path(reserva["ruta"]).stem)}</code></div>'
+            f'<h3>{_e(r.get("paquete_nombre") or r.get("paquete_id"))}</h3>'
+            f'<p><b>{_e(r.get("cliente"))}</b> · {_e(r.get("fecha"))} · '
+            f'{_e(paquete_reserva.get("region") or r.get("region"))}</p>'
+            f'<p>Guía {_e(guia_reserva.get("nombre") or paquete_reserva.get("guia_asignado") or "—")} · '
+            f'{_e(_clp(paquete_reserva.get("precio_clp")))}</p></div>',
+            unsafe_allow_html=True,
+        )
+        st.download_button(
+            "Descargar voucher (.txt)",
+            data=voucher,
+            file_name=f"voucher-{Path(reserva['ruta']).stem}.txt",
+            mime="text/plain",
+        )
 else:
     st.markdown(
         '<div class="stage-empty"><h1>Una ruta que se puede defender.</h1>'
