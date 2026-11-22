@@ -36,7 +36,7 @@ from tools.weather import describir_pronostico, es_conflicto_climatico, pronosti
 
 RAIZ = Path(__file__).resolve().parents[1]
 DIR_PAQUETES = RAIZ / "data" / "internal" / "paquetes"
-REGEX_CITAS = re.compile(r"\[(F|T)(\d+)\]")
+REGEX_CITAS = re.compile(r"\[([FT][^\]]{0,40})\]")
 REGEX_MARCADOR = re.compile(r"\[SIN_COBERTURA\]\s*[:\-–—]?\s*")
 
 
@@ -111,16 +111,17 @@ class AgentePlanificador:
         # Groq a veces inserta caracteres de ancho cero o corchetes CJK.
         limpia = re.sub(r"[\u200b\u200c\u200d\ufeff]", "", respuesta)
         limpia = limpia.replace("【", "[").replace("】", "]")
-        for letra, numero in REGEX_CITAS.findall(limpia):
-            n = int(numero)
-            if letra == "F" and 1 <= n <= len(fragmentos):
-                fuente = fragmentos[n - 1].fuente
-            elif letra == "T" and 1 <= n <= len(herramientas):
-                fuente = herramientas[n - 1][0]
-            else:
-                continue
-            if fuente not in fuentes:
-                fuentes.append(fuente)
+        for bloque in REGEX_CITAS.findall(limpia):
+            for letra, numero in re.findall(r"([FT])\s*(\d+)", bloque):
+                n = int(numero)
+                if letra == "F" and 1 <= n <= len(fragmentos):
+                    fuente = fragmentos[n - 1].fuente
+                elif letra == "T" and 1 <= n <= len(herramientas):
+                    fuente = herramientas[n - 1][0]
+                else:
+                    continue
+                if fuente not in fuentes:
+                    fuentes.append(fuente)
         return fuentes
 
     def _responder(self, sistema: str, consulta: str, fecha: str | None, fragmentos: list[Fragmento], herramientas: list, detalle: str, paquete_id: str | None, paquete_original_id: str | None, replanificado: bool, modo: str = "plan", tarea: str | None = None, on_chunk=None) -> PlanRespuesta:
@@ -132,27 +133,31 @@ class AgentePlanificador:
             or _sin_tildes(FRASE_SIN_DATOS) in _sin_tildes(respuesta.texto)
         )
         texto = REGEX_MARCADOR.sub("", respuesta.texto).strip()
+        detalle_respuesta = detalle
         if rechazo:
             # El LLM nego el pedido (regla 3/8): ningun paquete es reservable,
             # tampoco en las ramas de replan y consulta, que fijaban el id antes
             # de leer la respuesta. Sin esto la UI habilita "Registrar reserva"
             # sobre un paquete que el propio agente acaba de rechazar.
             paquete_id = None
+            if not detalle or detalle == "sin conflictos":
+                detalle_respuesta = "rechazo_del_llm"
         fuentes = self._extraer_fuentes(texto, fragmentos, herramientas)
+        conflicto = bool(detalle_respuesta and detalle_respuesta != "sin conflictos")
         self.trazador.registrar(
             "respuesta_final",
             paquete_id=paquete_id,
             replanificado=replanificado,
-            conflicto=bool(detalle and detalle != "sin conflictos"),
-            detalle_conflicto=detalle,
+            conflicto=conflicto,
+            detalle_conflicto=detalle_respuesta,
             fuentes_citadas=fuentes,
             modelo=respuesta.modelo,
         )
         return PlanRespuesta(
             texto=texto,
             paquete_id=paquete_id,
-            conflicto=bool(detalle and detalle != "sin conflictos"),
-            detalle_conflicto=detalle,
+            conflicto=conflicto,
+            detalle_conflicto=detalle_respuesta,
             fuentes_citadas=fuentes,
             archivo_trace=str(self.trazador.archivo),
             replanificado=replanificado,
@@ -170,6 +175,8 @@ class AgentePlanificador:
         modo: str = "plan",
         on_chunk=None,
     ) -> PlanRespuesta:
+        if modo not in ("plan", "consulta"):
+            raise ValueError(f"modo desconocido: {modo!r}. Usa 'plan' o 'consulta'.")
         self.trazador.registrar("consulta", texto=consulta, fecha=fecha, sesion_id=sesion_id)
         if fecha:
             mes_de_fecha(fecha)  # valida formato ISO; lanza ValueError si no lo es
@@ -187,7 +194,14 @@ class AgentePlanificador:
                 recuerdos=len(recuerdos),
             )
 
-        fragmentos = self.recuperador.buscar(consulta, k=self.k, filtro={"tipo": "paquete"})
+        # Follow-ups ("algo similar pero mas barato") necesitan el paquete
+        # anterior en la query, no solo en el prompt despues de recuperar.
+        consulta_rag = consulta
+        if sesion_id:
+            ultimo = self.memoria.historial(sesion_id, ultimos=1)
+            if ultimo and ultimo[0].get("paquete_id"):
+                consulta_rag = f"{consulta} {ultimo[0]['paquete_id']}"
+        fragmentos = self.recuperador.buscar(consulta_rag, k=self.k, filtro={"tipo": "paquete"})
         self.trazador.registrar(
             "recuperacion",
             paquete_ids=[f.fuente for f in fragmentos],
@@ -249,15 +263,20 @@ class AgentePlanificador:
                 )
             return respuesta
 
-        paquete = None
-        paquete_id = fragmentos[0].fuente if fragmentos else None
-        if paquete_id:
-            paquete = self._cargar_paquete(paquete_id)
-
         herramientas: list[tuple[str, str]] = [
             (r.fuente, r.texto) for r in recuerdos
         ]
         conflictos: list[str] = []
+        paquete = None
+        paquete_id = fragmentos[0].fuente if fragmentos else None
+        if paquete_id:
+            paquete = self._cargar_paquete(paquete_id)
+        if paquete is None:
+            # Chroma desactualizado: no se ofrece ni se puede reservar un ID
+            # cuyo JSON ya no existe.
+            conflictos.append(f"paquete inexistente en el corpus: {paquete_id}")
+            paquete_id = None
+
         consulta_mem = consulta + ("\n" + bloque_memoria if bloque_memoria else "")
 
         if paquete:
@@ -295,6 +314,9 @@ class AgentePlanificador:
             hay_conflicto, motivo = es_conflicto_climatico(clima)
             if hay_conflicto:
                 conflictos.append(f"clima adverso en {paquete['region']}: {motivo}")
+            if not clima.get("disponible") and "sin coordenadas" in (clima.get("motivo") or "").lower():
+                # Region nueva sin COORDENADAS_REGION: no fingir que se valido.
+                conflictos.append(f"clima no validado: {clima['motivo']}")
 
             self._verificar_guia(paquete, fecha, herramientas, conflictos)
 
@@ -308,7 +330,7 @@ class AgentePlanificador:
                 cargar_paquete=self._cargar_paquete,
             )
             resultado = replan.buscar_alternativa(
-                consulta=consulta,
+                consulta=consulta_rag,
                 fecha=fecha,
                 paquete_conflictado_id=paquete_id,
                 motivo_conflicto=detalle,
@@ -384,15 +406,18 @@ class AgentePlanificador:
             # El marcador es literal; la frase se compara sin tildes porque
             # Groq la parafrasea o responde "información", no "informacion".
             paquete_id = None
+            if not conflictos:
+                detalle = "rechazo_del_llm"
             texto_final = REGEX_MARCADOR.sub("", respuesta.texto).strip()
         else:
             texto_final = respuesta.texto
         fuentes = self._extraer_fuentes(texto_final, fragmentos, herramientas)
+        conflicto_final = bool(conflictos) or detalle == "rechazo_del_llm"
         self.trazador.registrar(
             "respuesta_final",
             paquete_id=paquete_id,
             replanificado=False,
-            conflicto=bool(conflictos),
+            conflicto=conflicto_final,
             detalle_conflicto=detalle,
             fuentes_citadas=fuentes,
             modelo=respuesta.modelo,
@@ -400,12 +425,12 @@ class AgentePlanificador:
         if sesion_id:
             self.memoria.registrar_turno(
                 sesion_id, consulta, fecha, paquete_id,
-                bool(conflictos), False, detalle,
+                conflicto_final, False, detalle,
             )
         return PlanRespuesta(
             texto=texto_final,
             paquete_id=paquete_id,
-            conflicto=bool(conflictos),
+            conflicto=conflicto_final,
             detalle_conflicto=detalle,
             fuentes_citadas=fuentes,
             archivo_trace=str(self.trazador.archivo),

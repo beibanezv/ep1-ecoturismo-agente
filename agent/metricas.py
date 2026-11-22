@@ -15,6 +15,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from agent.llm_client import ClienteFalso
+
 RAIZ = Path(__file__).resolve().parents[1]
 ARCHIVO_METRICAS = RAIZ / "logs" / "metricas.jsonl"
 
@@ -27,13 +29,25 @@ def _persistir(medicion: dict, archivo: Path | None) -> None:
 
 
 @contextmanager
-def medir(operacion: str, archivo: Path | None = None) -> Iterator[dict]:
+def medir(
+    operacion: str,
+    archivo: Path | None = None,
+    modo: str | None = None,
+    fase: str | None = None,
+) -> Iterator[dict]:
     """Mide una operación y deja el resultado en el dict que entrega al ``with``."""
     iniciado = time.perf_counter()
     empezo_trazado = not tracemalloc.is_tracing()
     if empezo_trazado:
         tracemalloc.start()
-    medicion = {"operacion": operacion, "latencia_ms": 0.0, "error": None, "memoria_pico_kb": 0.0}
+    medicion = {
+        "operacion": operacion,
+        "modo": modo,
+        "fase": fase,
+        "latencia_ms": 0.0,
+        "error": None,
+        "memoria_pico_kb": 0.0,
+    }
     try:
         yield medicion
     except Exception as exc:
@@ -48,13 +62,18 @@ def medir(operacion: str, archivo: Path | None = None) -> Iterator[dict]:
         _persistir(medicion, archivo)
 
 
-def medir_llamada(operacion: str):
+def medir_llamada(operacion: str, modo: str | None = None, fase: str | None = None):
     """Decorador: mide cada llamada y la persiste en logs/metricas.jsonl."""
 
     def decorador(func):
         @functools.wraps(func)
         def envolvente(*args, **kwargs):
-            with medir(operacion):
+            agente = args[0] if args else None
+            cliente = getattr(agente, "llm", None)
+            etiqueta = modo or (
+                "determinista" if isinstance(cliente, ClienteFalso) else "groq"
+            )
+            with medir(operacion, modo=etiqueta, fase=fase or operacion):
                 return func(*args, **kwargs)
 
         return envolvente

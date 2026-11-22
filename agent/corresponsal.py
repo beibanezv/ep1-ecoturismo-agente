@@ -81,22 +81,37 @@ def redactar_correo(reserva: dict, llm) -> dict:
         texto = llm.completar(SISTEMA, json.dumps(datos, ensure_ascii=False)).texto
     except Exception:
         return plantilla_correo(reserva)
-    if "ASUNTO:" not in texto or len(texto.strip()) < 40:
+    texto = texto.strip()
+    if "ASUNTO:" not in texto or len(texto) < 40:
         return plantilla_correo(reserva)
-    asunto, _, cuerpo = texto.partition("\n")
-    asunto = asunto.split("ASUNTO:", 1)[1].strip()
-    cuerpo = cuerpo.strip()
-    # Anti-invento: los datos esenciales deben estar y no se admite ningun
-    # paquete distinto al reservado.
+    # El asunto puede venir en cualquier linea: nunca IndexError tras la reserva.
+    antes, despues = texto.split("ASUNTO:", 1)
+    asunto = despues.split("\n", 1)[0].strip()
+    resto = despues.split("\n", 1)[1] if "\n" in despues else ""
+    cuerpo = (antes + "\n" + resto).strip()
+    if not asunto or len(cuerpo) < 20:
+        return plantilla_correo(reserva)
+    # Anti-invento: datos esenciales en el cuerpo; ningun otro paquete, fecha o
+    # precio en asunto ni cuerpo.
     esenciales = [
         str(reserva.get("cliente", "")),
         str(reserva.get("fecha", "")),
         str(reserva.get("paquete_id", "")),
     ]
     esenciales = [p for p in esenciales if p and p != "None"]
-    mencionados = re.findall(r"PAQ-\d+", cuerpo)
-    if any(p not in cuerpo for p in esenciales) or any(
-        m != reserva.get("paquete_id") for m in mencionados
+    todo = f"{asunto}\n{cuerpo}"
+    mencionados = re.findall(r"PAQ-\d+", todo)
+    fechas = set(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", todo))
+    if (
+        any(p not in cuerpo for p in esenciales)
+        or any(m != reserva.get("paquete_id") for m in mencionados)
+        or (fechas and fechas != {str(reserva.get("fecha", ""))})
     ):
         return plantilla_correo(reserva)
+    precio = paquete.get("precio_clp")
+    if isinstance(precio, (int, float)):
+        importes = set(re.findall(r"\$\s?([\d.,]+)", todo))
+        esperado = f"{int(precio):,}".replace(",", ".")
+        if importes and importes != {esperado}:
+            return plantilla_correo(reserva)
     return {"asunto": asunto, "cuerpo": cuerpo}

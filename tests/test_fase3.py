@@ -5,7 +5,7 @@ from pathlib import Path
 from agent.llm_client import ClienteFalso
 from agent.reasoning_loop import AgentePlanificador
 from agent.trace import Trazador
-from tools.weather import es_conflicto_climatico, pronostico
+from tools.weather import describir_pronostico, es_conflicto_climatico, pronostico, pronostico_determinista
 
 
 def planificar_en_tmp(tmp_path, consulta, fecha=None, clima=None):
@@ -92,3 +92,11 @@ def test_umbrales_climaticos():
     assert es_conflicto_climatico(base) == (False, "condiciones aptas")
     assert es_conflicto_climatico({**base, "precipitacion_mm": 12.0})[0] is True
     assert es_conflicto_climatico({"disponible": False}) == (False, "sin datos climaticos")
+
+
+def test_clima_determinista_no_usa_red_y_se_rotula():
+    p = pronostico_determinista("Los Lagos", "2027-01-09")
+    assert p["disponible"] is True
+    assert p["fuente"] == "determinista (sin red)"
+    assert "sin red" in describir_pronostico(p)
+    assert pronostico_determinista("Region inventada", "2027-01-09")["disponible"] is False

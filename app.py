@@ -22,6 +22,7 @@ from agent.metricas import fases_desde_trace, leer_metricas, resumen
 from agent.observabilidad import init_langsmith
 from agent.reasoning_loop import AgentePlanificador
 from agent.trace import Trazador
+from tools.weather import pronostico, pronostico_determinista
 
 init_langsmith()
 
@@ -494,7 +495,11 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
     archivo_trace = RAIZ / "logs" / "trace.jsonl"
     previas = _contar_lineas(archivo_trace)
     llm = ClienteFalso() if fake else ClienteLangChain()
-    agente = AgentePlanificador(llm=llm, trazador=Trazador())
+    agente = AgentePlanificador(
+        llm=llm,
+        trazador=Trazador(),
+        proveedor_clima=pronostico_determinista if fake else pronostico,
+    )
     live = st.empty()
     estado = []
     try:
@@ -541,7 +546,11 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
     archivo_trace = RAIZ / "logs" / "trace.jsonl"
     previas = _contar_lineas(archivo_trace)
     llm = ClienteFalso() if fake else ClienteLangChain()
-    agente = AgentePlanificador(llm=llm, trazador=Trazador())
+    agente = AgentePlanificador(
+        llm=llm,
+        trazador=Trazador(),
+        proveedor_clima=pronostico_determinista if fake else pronostico,
+    )
     live = st.empty()
     estado = []
     try:
@@ -596,7 +605,11 @@ def _reservar(resultado: dict | None, fecha: str, cliente: str, correo: str, fak
     if correo.strip():
         llm = ClienteFalso() if fake else ClienteLangChain(usar_modelo_rapido=True)
         borrador = redactar_correo(salida["reserva"], llm)
-        salida["correo"] = enviar_correo(correo.strip(), borrador["asunto"], borrador["cuerpo"])
+        salida["correo"] = (
+            {"ok": False, "detalle": "modo determinista: correo no enviado (sin red)"}
+            if fake
+            else enviar_correo(correo.strip(), borrador["asunto"], borrador["cuerpo"])
+        )
     st.session_state["reserva"] = salida
     st.session_state["reservando"] = False
     st.rerun()

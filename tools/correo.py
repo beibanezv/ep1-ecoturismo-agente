@@ -8,6 +8,11 @@ import os
 import re
 import smtplib
 from email.message import EmailMessage
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 RE_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -26,7 +31,11 @@ def enviar_correo(destino: str, asunto: str, cuerpo: str) -> dict:
     if not (usuario and clave):
         return {"ok": False, "detalle": "falta SMTP_USER/SMTP_PASS en .env"}
     host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-    puerto = int(os.getenv("SMTP_PORT", "465"))
+    try:
+        puerto = int(os.getenv("SMTP_PORT", "465"))
+    except ValueError:
+        # Configuracion invalida: avisa sin lanzar tras la reserva.
+        return {"ok": False, "detalle": "SMTP_PORT no es numerico"}
     mensaje = EmailMessage()
     mensaje["From"] = usuario
     mensaje["To"] = destino

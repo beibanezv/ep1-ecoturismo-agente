@@ -100,6 +100,9 @@ class Replanificador:
                 hay, motivo = es_conflicto_climatico(clima)
                 if hay:
                     conflictos.append(f"clima adverso en {paquete['region']}: {motivo}")
+                if not clima.get("disponible") and "sin coordenadas" in (clima.get("motivo") or "").lower():
+                    # Sin coordenadas no se puede validar: candidato no viable.
+                    conflictos.append(f"clima no validado: {clima['motivo']}")
 
         return not conflictos, herramientas, conflictos
 

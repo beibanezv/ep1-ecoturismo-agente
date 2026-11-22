@@ -84,3 +84,30 @@ def test_envio_sin_configuracion_reporta_motivo():
         os.environ.update(antes)
     assert salida["ok"] is False
     assert "SMTP_USER/SMTP_PASS" in salida["detalle"]
+
+
+def test_asunto_en_segunda_linea_no_lanza():
+    texto = (
+        "Hola Ana, tu reserva PAQ-001 es el 2026-12-08.\n"
+        "ASUNTO: Reserva confirmada"
+    )
+    salida = redactar_correo(RESERVA, _StubLLM(texto))
+    assert salida["asunto"] == "Reserva confirmada"
+    assert "Ana" in salida["cuerpo"]
+
+
+def test_llm_con_fecha_inventada_cae_a_plantilla():
+    texto = (
+        "ASUNTO: Reserva confirmada\n\nHola Ana, tu reserva PAQ-001 "
+        "es el 2026-12-08 y tambien el 2027-03-01."
+    )
+    assert redactar_correo(RESERVA, _StubLLM(texto)) == plantilla_correo(RESERVA)
+
+
+def test_smtp_port_invalido_reporta_sin_lanzar(monkeypatch):
+    monkeypatch.setenv("SMTP_USER", "ana@ejemplo.cl")
+    monkeypatch.setenv("SMTP_PASS", "clave-falsa")
+    monkeypatch.setenv("SMTP_PORT", "no-numero")
+    salida = enviar_correo("ana@ejemplo.cl", "asunto", "cuerpo")
+    assert salida["ok"] is False
+    assert "SMTP_PORT" in salida["detalle"]

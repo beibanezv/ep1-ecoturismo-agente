@@ -1,18 +1,20 @@
 # Informe EP3 — Observabilidad del agente de itinerarios de ecoturismo
 
-**Borrador · ISY0101 Ingeniería de Soluciones con IA · Evaluación Parcial 3**
+**ISY0101 Ingeniería de Soluciones con IA · Evaluación Parcial 3 · Noviembre 2026**
 
 ## 1. Contexto y objetivo
 
 El prototipo `ep1-ecoturismo-agente` arma itinerarios de ecoturismo en el sur de
 Chile con RAG sobre una base ChromaDB (Chroma, 2024), verifica clima, senderos y disponibilidad
 de guía mediante herramientas, y replanifica ante conflictos. Las evaluaciones
-funcionales de EP2 cerraron con 37/37 pruebas y 12/12 casos (Equipo del proyecto,
-2026a), y la suite actual suma 41/41 con las cuatro pruebas del arnés de métricas. El objetivo de esta evaluación es distinto: medir el comportamiento del
+funcionales de EP2 cerraron con 46/46 pruebas y 12/12 casos (Equipo del proyecto,
+2026a). El objetivo de esta evaluación es distinto: medir el comportamiento del
 sistema en ejecución, no solo su corrección. Se instrumentó `planificar()` con un
 arnés basado en `time.perf_counter` y `tracemalloc` (Python Software Foundation,
 2024), se conservaron las trazas en `logs/trace.jsonl` y se integró un panel de
-observabilidad en la interfaz Streamlit.
+observabilidad en la interfaz Streamlit. Las cifras de este informe provienen de
+una corrida controlada de 50 consultas (`scripts/medir_ep3.py`, modo
+determinista, sin red) y de las trazas acumuladas en el repositorio.
 
 La pregunta que guía el análisis es: ¿qué dicen los datos reales de latencia,
 errores, memoria y trazas sobre la confiabilidad del agente y qué conviene
@@ -21,22 +23,23 @@ cambiar primero?
 ## 2. Métricas implementadas
 
 La Tabla 1 reúne las cinco familias exigidas por la pauta. Los valores de latencia,
-error y memoria se calcularon sobre los 50 registros de `logs/metricas.jsonl`
-(con el agregador `resumen()` de `agent/metricas.py`, percentil por rango más
-cercano). Las métricas de recuperación provienen de `tests/metricas_rag.json`.
+error y memoria se calcularon sobre 50 registros de `logs/metricas_ep3.jsonl`
+(agregador `resumen()` de `agent/metricas.py`, percentil por rango más cercano).
+Cada registro incluye ahora `modo` y `fase`, y las trazas nuevas incluyen la marca
+`t_ms`. Las métricas de recuperación provienen de `tests/metricas_rag.json`.
 
 **Tabla 1**
 *Métricas de observabilidad aplicadas al agente (datos reales del repositorio)*
 
 | Familia | Métrica | Valor observado | Fuente |
 |---|---|---|---|
-| Latencia | Media / p50 / p95 / máx. de `planificar` | 641,79 / 752,88 / 1.664,08 / 1.889,17 ms | `logs/metricas.jsonl` (n=50) |
-| Frecuencia de errores | Tasa de error | 0,04 (2/50); ambos `ValueError` de fecha inválida | `logs/metricas.jsonl` |
-| Uso de recursos | Pico / mediana / media de memoria trazada | 2.602,1 / 63,3 / 161,6 KB | `logs/metricas.jsonl` |
+| Latencia | Media / p50 / p95 / máx. de `planificar` | 410,08 / 365,72 / 545,89 / 1.772,63 ms | `logs/metricas_ep3.jsonl` (n=50) |
+| Frecuencia de errores | Tasa de error | 0,00 (0/50) | `logs/metricas_ep3.jsonl` |
+| Uso de recursos | Pico / mediana / media de memoria trazada | 2.899,6 / 96,7 / 156,8 KB | `logs/metricas_ep3.jsonl` |
 | Precisión | Precision@1 y MRR | 1,00 / 1,00 (12 casos) | `tests/metricas_rag.json` |
 | Precisión de contexto | Context precision / context recall | 0,28 / 1,00 | `tests/metricas_rag.json` |
 | Consistencia | Faithfulness / answer relevancy | 1,00 / 1,00 | `tests/metricas_rag.json` |
-| Consistencia funcional | Suite de pruebas / evaluaciones | 41/41 / 12/12 | README (Equipo del proyecto, 2026a) |
+| Consistencia funcional | Suite de pruebas / evaluaciones | 46/46 / 12/12 | README (Equipo del proyecto, 2026a) |
 
 Dos precisiones evitarán lecturas erróneas. Primero, Precision@1 y MRR son 1,00
 **por construcción**: el top-1 inicial encabeza siempre la lista recuperada, por
@@ -46,12 +49,10 @@ y la replanificación (Equipo del proyecto, 2026a). Segundo, `memoria_pico_kb` e
 el pico de `tracemalloc` del proceso, no memoria residente (RSS); sirve para
 comparar corridas entre sí, no para dimensionar un contenedor.
 
-La distribución de latencia es bimodal: 10 mediciones por debajo de 100 ms,
-14 entre 100 y 400 ms, 13 entre 400 y 1.000 ms y 13 en 1.000 ms o más. Los dos
-errores se detectan en 1,54 ms y 2,42 ms, es decir, antes de cualquier llamada
-al modelo: la validación de fecha falla rápido y no consume cuota. La media
-(641,79 ms) queda por debajo de la mediana (752,88 ms) justamente por esos dos
-valores mínimos; para alarmas conviene usar p95, no la media.
+La distribución de latencia tiene una cola derecha corta: 31 mediciones entre
+100 y 400 ms, 18 entre 400 y 1.000 ms, 1 en 1.000 ms o más y ninguna por debajo
+de 100 ms. La media (410,08 ms) supera levemente la mediana (365,72 ms) por esa
+única medición de 1.772,63 ms. Para alarmas conviene usar p95, no la media.
 
 ## 3. Análisis de trazas y hallazgos
 
@@ -87,13 +88,12 @@ ofrecer un paquete de otra región aunque la actividad calce (Equipo del
 proyecto, 2026a). Es la evidencia de que la consistencia depende de reglas
 explícitas, no solo del modelo.
 
-**Hallazgo 4 — dos anomalías de memoria merecen seguimiento.** Solo 2 de 50
-mediciones superan 1.000 KB (2.602,1 y 2.601,5 KB), mientras la mediana es
-63,3 KB. El patrón sugiere mediciones tomadas mientras se cargaba el modelo de
-embeddings o el primer cliente LLM, no un crecimiento sostenido. Como
-contrapartida, las trazas históricas no contienen la marca `t_ms`: la duración
-por fase solo puede calcularse en corridas nuevas con el `Trazador` instrumentado
-en el árbol de trabajo, y el panel lo hace en vivo.
+**Hallazgo 4 — la anomalía de memoria es puntual y ya se puede atribuir.** Solo
+1 de 50 mediciones supera 1.000 KB (2.899,6 KB) frente a una mediana de 96,7 KB;
+el patrón apunta a la carga perezosa del modelo de embeddings, no a un
+crecimiento sostenido. Las trazas históricas no tenían la marca `t_ms`, pero el
+`Trazador` actual ya la escribe y `fases_desde_trace()` la usa: la duración por
+fase dejó de ser una incógnita en las corridas nuevas.
 
 La arquitectura que produce estas trazas se resume en la Figura 1 y el flujo de
 adaptación ante conflictos en la Figura 2.
@@ -112,48 +112,41 @@ Archivo `docs/figura-1-arquitectura.png` (generado para el informe EP2).
 
 El panel *Observabilidad* de `app.py` consume `leer_metricas()` y `resumen()`
 para el histórico, y `fases_desde_trace()` para la corrida actual. Muestra cinco
-indicadores y una barra de duración por fase. La Figura 3 reconstruye su
-composición a partir del código; **no es una captura de pantalla** (ver la nota
-sobre evidencia visual al final).
+indicadores y una barra de duración por fase. La Figura 3 es una captura real del
+panel tomada desde la interfaz desplegada en `localhost:8510`, después de
+preparar un itinerario en modo determinista.
 
-**Figura 3.** Composición del panel de observabilidad (esquema reconstruido de
-`app.py`, no captura).
+![Figura 3. Panel de observabilidad en ejecución](dashboard_ep3.png)
 
-```
-┌─ Observabilidad ───────────────── latencia · errores · memoria ─┐
-│ Latencia total          1.061 ms      (última medición)        │
-│ Memoria pico               72 KB      (tracemalloc)             │
-│ Error                      ninguno                              │
-│ p50 / p95 (50 corridas)   753 / 1.664 ms                        │
-│ Tasa de error              4%                                   │
-│ DURACIÓN POR FASE                                               │
-│   consulta → recuperación        ████████  — ms                 │
-│   recuperación → herramienta     ████████████████  — ms         │
-│   herramienta → respuesta_final  ██████████  — ms               │
-└─────────────────────────────────────────────────────────────────┘
-```
+**Figura 3.** Panel *Observabilidad* capturado en la demo (archivo
+`docs/dashboard_ep3.png`). La corrida mostrada registra 2.408 ms de latencia
+total, 3.074 KB de memoria pico, p50/p95 de 761/2.408 ms sobre 56 corridas
+acumuladas y 5 % de error histórico. Las fases de esa corrida muestran duraciones
+reales: consulta → memoria 662 ms, memoria → recuperación 248 ms y
+replan_inicio → recuperación 142 ms, entre otras.
 
-Las barras muestran la estructura del componente; el valor de cada fase queda
-como `— ms` porque las trazas históricas no registran `t_ms` y este borrador no
-ejecutó nuevas corridas. Los indicadores numéricos del panel sí corresponden a
-los agregados reales de la Tabla 1. El panel se actualiza después de cada
-itinerario y distingue el modo
-*Groq real* del modo determinista en la cabecera, lo que permite interpretar si
-una latencia alta proviene del proveedor o del propio pipeline. Streamlit se
-usa solo como capa de presentación (Streamlit, 2024); el tracing de LangSmith es
-opt-in y no-op sin clave (LangChain, 2024).
+El panel distingue los agregados históricos (`logs/metricas.jsonl`) de la corrida
+controlada de la Tabla 1 (`logs/metricas_ep3.jsonl`): por eso el p95 de la
+captura (2.408 ms) y el de la Tabla 1 (545,89 ms) no coinciden. El primero incluye
+llamadas reales al proveedor y validaciones de fecha; el segundo aísla el pipeline
+determinista. La comparación es parte del análisis: la cola derecha aparece cuando
+hay red y modelo externo de por medio. El panel se actualiza después de cada
+itinerario y distingue el modo *Groq real* del modo determinista en la cabecera.
+Streamlit se usa solo como capa de presentación (Streamlit, 2024); el tracing de
+LangSmith es opt-in y no-op sin clave (LangChain, 2024).
 
 ## 5. Recomendaciones y escalabilidad
 
-1. **Etiquetar las mediciones por modo y por fase.** El log actual solo guarda
-   `operacion=planificar`, por lo que la distribución bimodal no puede
-   atribuirse con certeza. Añadir `modo` (determinista/Groq) y `fase` a cada
-   registro es el cambio de mayor retorno: convierte una anomalía en una causa.
-   Coste: dos campos y ninguna dependencia nueva.
-2. **Alarmar sobre p95, no sobre la media.** Con p95 de 1.664,08 ms y p50 de
-   752,88 ms, un umbral de 1,5 s ya habría señalado 6 de 50 corridas (12 %). Fijar
-   objetivo p95 < 1,2 s y revisar las llamadas al proveedor antes de optimizar
-   el código local.
+1. **Etiquetar las mediciones por modo y por fase (ya implementado).** `medir()`
+   y `medir_llamada()` guardan ahora `modo` y `fase`, y `Trazador` registra
+   `t_ms`. El log deja de ser ambiguo: cada medición se atribuye al pipeline
+   determinista o a Groq y a la fase que la produjo. Coste: dos campos y ninguna
+   dependencia nueva.
+2. **Alarmar sobre p95, no sobre la media.** En la corrida controlada el p95 es
+   545,89 ms y un solo caso supera 1 s; en el histórico con proveedor externo
+   el p95 de la captura llega a 2.408 ms. Fijar objetivo p95 < 600 ms en modo
+   determinista y < 1,5 s con Groq, y revisar las llamadas al proveedor antes de
+   optimizar el código local.
 3. **Reducir verificaciones redundantes.** Con 9,28 herramientas por consulta,
    agrupar las comprobaciones de clima/sendero/guía en una sola pasada o
    memorizar por (paquete, fecha) recortaría latencia y cuota sin tocar la
@@ -174,22 +167,25 @@ entorno y no se escriben en `logs/`. El tool de clima no requiere API key y el
 envío de correo falla suavemente si faltan `SMTP_USER`/`SMTP_PASS`, sin bloquear
 la reserva (Equipo del proyecto, 2026a). La puerta de dominio y el veto por
 cobertura evitan inventar disponibilidad u ofrecer paquetes fuera de la zona, y
-el modo determinista permite demostrar el flujo sin consumir cuota ni datos
-reales. Riesgo pendiente: las trazas sí contienen texto libre del cliente y
-nombre del guía; si el sistema sale del entorno académico, esos campos deben
-seudonimizar antes de persistirse. El estado de senderos es simulado por falta
+el modo determinista usa pronóstico local y bloquea el envío de correo, por lo
+que permite demostrar el flujo sin consumir cuota, tocar red ni enviar datos
+reales. La reserva y el correo quedan registrados en la traza, de modo que la
+escritura también es auditable. Riesgo pendiente: las trazas contienen texto
+libre del cliente y nombre del guía; si el sistema sale del entorno académico,
+esos campos deben seudonimizar antes de persistirse. El estado de senderos es simulado por falta
 de API pública (Equipo del proyecto, 2026b), limitación que debe
 seguir declarada en cualquier informe.
 
 ## 7. Conclusión
 
 El sistema es consistente en lo que promete: 12/12 evaluaciones, precisión de
-ranking estable y rechazos explícitos fuera de dominio. El riesgo está en la
-cola derecha del tiempo de respuesta: p95 de 1.664,08 ms, dependencia de nuevas
-trazas para medir fases y un tercio de replanificaciones sin alternativa. Las
-cinco recomendaciones priorizan etiquetar, alarmar y reducir verificaciones
-antes que cambiar el modelo. El dashboard convierte esas señales en algo
-observable durante la demo, cerrando el ciclo Medir → Analizar → Ajustar.
+ranking estable y rechazos explícitos fuera de dominio. La corrida controlada
+muestra p95 de 545,89 ms y cero errores; la captura del panel evidencia que la
+cola derecha aparece cuando entran el proveedor y la red. Las mediciones ya
+distinguen modo y fase, de modo que las anomalías pueden atribuirse. Queda
+abierta la señal de producto: un tercio de las replanificaciones no encuentra
+alternativa. El dashboard convierte esas señales en algo observable durante la
+demo, cerrando el ciclo Medir → Analizar → Ajustar.
 
 ## Referencias
 

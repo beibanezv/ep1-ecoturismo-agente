@@ -17,6 +17,7 @@ from pathlib import Path
 from agent.llm_client import ClienteFalso, ClienteGroq, ClienteLangChain
 from agent.observabilidad import init_langsmith
 from agent.reasoning_loop import AgentePlanificador
+from tools.weather import pronostico, pronostico_determinista
 
 RAIZ = Path(__file__).resolve().parent
 
@@ -63,7 +64,10 @@ def main() -> int:
         llm = ClienteGroq()
     else:
         llm = ClienteLangChain()
-    agente = AgentePlanificador(llm=llm)
+    agente = AgentePlanificador(
+        llm=llm,
+        proveedor_clima=pronostico_determinista if args.falso else pronostico,
+    )
 
     archivo_trace = RAIZ / "logs" / "trace.jsonl"
     lineas_previas = len(archivo_trace.read_text(encoding="utf-8").strip().split("\n")) if archivo_trace.exists() else 0

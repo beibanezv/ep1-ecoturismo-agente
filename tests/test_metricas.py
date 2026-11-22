@@ -15,6 +15,15 @@ def test_medir_persiste_latencia_y_memoria(tmp_path):
     assert leer_metricas(archivo) == [medicion]
 
 
+def test_medir_etiqueta_modo_y_fase(tmp_path):
+    archivo = tmp_path / "metricas.jsonl"
+    with medir("planificar", archivo=archivo, modo="determinista", fase="planificacion"):
+        pass
+    guardado = leer_metricas(archivo)[0]
+    assert guardado["modo"] == "determinista"
+    assert guardado["fase"] == "planificacion"
+
+
 def test_medir_registra_y_relanza_errores(tmp_path):
     archivo = tmp_path / "metricas.jsonl"
     with pytest.raises(ValueError):

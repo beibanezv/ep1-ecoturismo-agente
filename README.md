@@ -35,7 +35,7 @@ graph TB
     U[Cliente<br/>consulta + fecha] --> G[LangGraph<br/>planificar → reservar?]
     G --> LOOP[AgentePlanificador<br/>RAG + tools + guardrails]
     LOOP --> MEM[(Memoria<br/>JSON corto plazo<br/>+ Chroma largo plazo)]
-    LOOP --> RAG[(ChromaDB<br/>9 paquetes)]
+    LOOP --> RAG[(ChromaDB<br/>16 paquetes)]
     LOOP --> CLI[Tool clima<br/>Open-Meteo real]
     LOOP --> SEN[Tool senderos<br/>trail_status]
     LOOP --> GUI[Tool guía<br/>roster interno]
@@ -57,10 +57,10 @@ D11–D14 en `agents.md §2` y `§8`.
 
 ## Datos
 
-- `data/internal/paquetes/`: 9 paquetes (región, actividad, dificultad,
+- `data/internal/paquetes/`: 16 paquetes (región, actividad, dificultad,
   temporada, guía, itinerario con senderos).
 - `data/internal/guias_roster.json`: 5 guías con fechas de disponibilidad.
-- `data/external/trail_status.json`: estado de 14 senderos (dato simulado,
+- `data/external/trail_status.json`: estado de 17 senderos (dato simulado,
   a modo de fuente externa).
 - `memoria/sesiones.json`: buffer de corto plazo por sesión (se crea solo).
 - `data/reservas/`: reservas registradas con el tool de escritura.
@@ -139,7 +139,7 @@ error y percentiles p50/p95. El panel de **Trazabilidad** sigue mostrando los
 
 ## Pruebas
 
-- 37 pruebas automatizadas (`tests/`), 37/37 en esta máquina (2026-10-20):
+- 46 pruebas automatizadas (`tests/`), 46/46 en esta máquina (2026-11-22):
   RAG y replanificación, memoria y reserva, grafo LangGraph, construcción del
   crew CrewAI (sin `kickoff`), modo consulta y correo de confirmación
   (corresponsal + validación SMTP, sin red). Requieren `chroma_db/` y red para Open-Meteo.
@@ -159,6 +159,16 @@ error y percentiles p50/p95. El panel de **Trazabilidad** sigue mostrando los
   disponible) y `docs/evidencia-memoria-reserva.txt` (memoria + reserva).
 - Diagramas: `docs/figura-1-arquitectura.png` y
   `docs/figura-2-adaptacion.png`.
+
+## Entregables EP3
+
+- Informe (5 páginas, APA 7): `docs/EP3_ISY0101_Informe.pdf` y
+  `docs/EP3_ISY0101_Informe.docx`, generados desde `docs/INFORME_EP3.md` con
+  `scripts/gen_informe_ep3.py`.
+- Corrida controlada de 50 consultas en modo determinista:
+  `scripts/medir_ep3.py` → `logs/metricas_ep3.jsonl` y `docs/metricas_ep3.csv`
+  (media 410,08 ms, p50 365,72 ms, p95 545,89 ms, 0 % de error).
+- Captura real del panel: `docs/dashboard_ep3.png`.
 
 ## Notas
 

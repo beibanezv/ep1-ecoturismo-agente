@@ -56,6 +56,25 @@ def pronostico(region: str, fecha_iso: str, obtener=requests.get) -> dict:
     }
 
 
+FUENTE_DETERMINISTA = "determinista (sin red)"
+
+
+def pronostico_determinista(region: str, fecha_iso: str) -> dict:
+    """Clima fijo para el modo determinista: nunca consulta Open-Meteo."""
+    base = {"disponible": False, "region": region, "fecha": fecha_iso, "fuente": FUENTE_DETERMINISTA}
+    if region not in COORDENADAS_REGION:
+        return {**base, "motivo": f"Region sin coordenadas: {region}"}
+    return {
+        **base,
+        "disponible": True,
+        "temp_max_c": 18.0,
+        "temp_min_c": 8.0,
+        "precipitacion_mm": 0.0,
+        "viento_max_kmh": 12.0,
+        "codigo_clima": 0,
+    }
+
+
 def es_conflicto_climatico(p: dict) -> tuple[bool, str]:
     if not p.get("disponible"):
         return False, "sin datos climaticos"
@@ -73,7 +92,7 @@ def describir_pronostico(p: dict) -> str:
     if not p.get("disponible"):
         return f"Clima no disponible para {p['region']} el {p['fecha']}: {p.get('motivo')}."
     return (
-        f"Pronostico {p['region']} {p['fecha']} ({NOMBRE_FUENTE}): "
+        f"Pronostico {p['region']} {p['fecha']} ({p.get('fuente', NOMBRE_FUENTE)}): "
         f"temp max {p['temp_max_c']} C, min {p['temp_min_c']} C, "
         f"precipitacion {p['precipitacion_mm']} mm, viento max {p['viento_max_kmh']} km/h."
     )

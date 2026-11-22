@@ -70,15 +70,15 @@ def test_replanifica_por_clima_adverso(tmp_path):
 
 
 def test_replanifica_por_guia_no_disponible(tmp_path):
-    # PAQ-005 (ballenas Corcovado, GUI-005 con agenda solo 2027): el 2027-01-09
-    # su guia no tiene agenda -> conflicto de guia -> replanifica (PAQ-003 es
-    # viable: GUI-003 tiene agenda ese dia y temporada OK).
+    # Paquete de ballenas con GUI-005 (agenda solo 2027): el 2027-01-09 su guia
+    # no tiene agenda -> conflicto de guia -> replanifica. El top-1 depende del
+    # indice (PAQ-005 o PAQ-013); lo que importa es el conflicto, no el id.
     r = planificar(tmp_path, "observacion de ballenas en el corcovado con guia biologo", "2027-01-09", clima_bueno)
     assert r.conflicto is True
     assert "guia no disponible" in r.detalle_conflicto
     assert r.replanificado is True
-    assert r.paquete_original_id == "PAQ-005"
-    assert r.paquete_id != "PAQ-005"
+    assert r.paquete_original_id
+    assert r.paquete_id != r.paquete_original_id
 
 
 def test_sin_alternativa_viable_responde_honesto(tmp_path):
@@ -140,5 +140,5 @@ def test_prompt_replan_declara_paquete_original_y_final(tmp_path):
     assert r.replanificado is True
     prompt = espia.usuarios[-1]
     assert "REPLANIFICACION AUTOMATICA" in prompt
-    assert "PAQ-005" in prompt
+    assert r.paquete_original_id in prompt
     assert r.paquete_id in prompt
