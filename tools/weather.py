@@ -96,3 +96,14 @@ def describir_pronostico(p: dict) -> str:
         f"temp max {p['temp_max_c']} C, min {p['temp_min_c']} C, "
         f"precipitacion {p['precipitacion_mm']} mm, viento max {p['viento_max_kmh']} km/h."
     )
+
+
+_CACHE_PRONOSTICO: dict[tuple[str, str], dict] = {}
+
+
+def pronostico_en_cache(region: str, fecha_iso: str) -> dict:
+    """Pronostico real memoizado por region/fecha; no afecta al inyectable `obtener`."""
+    clave = (region, fecha_iso)
+    if clave not in _CACHE_PRONOSTICO:
+        _CACHE_PRONOSTICO[clave] = pronostico(region, fecha_iso)
+    return dict(_CACHE_PRONOSTICO[clave])

@@ -1,5 +1,6 @@
 """Estado de senderos tratado como fuente externa simulada: CONAF no publica API."""
 import json
+from functools import lru_cache
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -7,6 +8,7 @@ ARCHIVO_ESTADOS = RAIZ / "data" / "external" / "trail_status.json"
 NOMBRE_FUENTE = "trail_status.json (simulada)"
 
 
+@lru_cache(maxsize=1)
 def cargar_estados() -> dict[str, dict]:
     datos = json.loads(ARCHIVO_ESTADOS.read_text(encoding="utf-8"))
     return {s["id"]: s for s in datos["senderos"]}

@@ -22,7 +22,12 @@ from agent.metricas import fases_desde_trace, leer_metricas, resumen
 from agent.observabilidad import init_langsmith
 from agent.reasoning_loop import AgentePlanificador
 from agent.trace import Trazador
-from tools.weather import pronostico, pronostico_determinista
+from tools.weather import (
+    describir_pronostico,
+    es_conflicto_climatico,
+    pronostico_determinista,
+    pronostico_en_cache,
+)
 
 init_langsmith()
 
@@ -499,7 +504,7 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
     agente = AgentePlanificador(
         llm=llm,
         trazador=Trazador(),
-        proveedor_clima=pronostico_determinista if fake else pronostico,
+        proveedor_clima=pronostico_determinista if fake else pronostico_en_cache,
     )
     live = st.empty()
     estado = []
@@ -550,7 +555,7 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
     agente = AgentePlanificador(
         llm=llm,
         trazador=Trazador(),
-        proveedor_clima=pronostico_determinista if fake else pronostico,
+        proveedor_clima=pronostico_determinista if fake else pronostico_en_cache,
     )
     live = st.empty()
     estado = []
@@ -898,6 +903,14 @@ if acciones[3].button(
     st.session_state["drawer"] = "reservar"
     st.rerun()
 
+acciones_extra = st.columns([1, 1], gap="small")
+if acciones_extra[0].button("Chat", use_container_width=True):
+    st.session_state["drawer"] = "chat"
+    st.rerun()
+if acciones_extra[1].button("Tormenta?", use_container_width=True):
+    st.session_state["drawer"] = "tormenta"
+    st.rerun()
+
 if resultado and resultado.get("paquete_id"):
     st.markdown(_paquete_html(resultado), unsafe_allow_html=True)
     puntos = _puntos_paquete(resultado["paquete_id"])
@@ -1027,6 +1040,43 @@ def _dialog_reservar(resultado, fecha, cliente, fake):
             st.rerun()
 
 
+@st.dialog("Chat")
+def _dialog_chat(fecha, cliente, sesion, fake):
+        historial = st.session_state.get("chat_historial", [])
+        for quien, texto in historial[-6:]:
+            st.markdown(f"**{quien}:** {texto}")
+        pregunta = st.text_input("Pregunta de seguimiento")
+        if st.button("Enviar", type="primary", use_container_width=True) and pregunta.strip():
+            historial.append(("Tú", pregunta.strip()))
+            st.session_state["chat_historial"] = historial[-10:]
+            _consultar(pregunta.strip(), fecha, cliente, sesion, fake)
+        if st.button("Limpiar chat", use_container_width=True):
+            st.session_state["chat_historial"] = []
+            st.rerun()
+        if st.button("Cerrar", use_container_width=True):
+            st.session_state["drawer"] = None
+            st.rerun()
+
+
+@st.dialog("Simulador de tormenta")
+def _dialog_tormenta(resultado, fecha, fake):
+        paquete = _cargar_paquete((resultado or {}).get("paquete_id")) or {}
+        region = st.text_input("Región", value=paquete.get("region", "Los Lagos"))
+        fecha_clima = st.text_input("Fecha (ISO)", value=fecha)
+        if st.button("Consultar clima", type="primary", use_container_width=True):
+            proveedor = pronostico_determinista if fake else pronostico_en_cache
+            pronostico = proveedor(region, fecha_clima)
+            st.caption(describir_pronostico(pronostico))
+            conflicto, motivo = es_conflicto_climatico(pronostico)
+            if conflicto:
+                st.warning(f"El proveedor pronostica una condición adversa: {motivo}.")
+            else:
+                st.success(f"Sin aviso de tormenta según el proveedor: {motivo}.")
+        if st.button("Cerrar", use_container_width=True):
+            st.session_state["drawer"] = None
+            st.rerun()
+
+
 if drawer == "planificar":
     _dialog_planificar(fecha, cliente, sesion, fake)
 if drawer == "lectura":
@@ -1035,6 +1085,10 @@ if drawer == "pulso":
     _dialog_pulso(resultado, trace, sesion)
 if drawer == "reservar":
     _dialog_reservar(resultado, fecha, cliente, fake)
+if drawer == "chat":
+    _dialog_chat(fecha, cliente, sesion, fake)
+if drawer == "tormenta":
+    _dialog_tormenta(resultado, fecha, fake)
 
 st.markdown(
     '<p class="footer">Paquetes, guías y estado de senderos simulados con fines académicos; '
