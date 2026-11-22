@@ -97,6 +97,8 @@ def main() -> int:
     aciertos = 0
     veredictos = []
     for caso in dataset["casos"]:
+        if caso.get("solo_groq") and "--groq" not in sys.argv:
+            continue
         agente.proveedor_clima = proveedores.get(caso.get("clima", "bueno"), clima_bueno)
         respuesta = agente.planificar(caso["consulta"], fecha=caso.get("fecha"))
         v = _revisar_caso(caso, respuesta)

@@ -1,8 +1,40 @@
-Evals con Groq real - PENDIENTE
-Fecha intento: 2026-11-22 13:46
-Modelo: openai/gpt-oss-120b
-Comando: .venv\Scripts\python.exe -m tests.eval_agent --groq
+Evals con Groq real - 2026-11-22 14:39 - dataset rebaselineado a 16 paquetes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+LLM: openai/gpt-oss-120b
 
-Resultado: NO EJECUTADO. GROQ_API_KEY del .env actual expiró
-(groq.AuthenticationError 401, code=expired_api_key).
-Se requiere una clave vigente para regenerar esta evidencia.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+Loading weights:  48%|####8     | 96/199 [00:00<00:00, 937.25it/s]
+Loading weights:  98%|#########8| 196/199 [00:00<00:00, 973.32it/s]
+Loading weights: 100%|##########| 199/199 [00:00<00:00, 973.85it/s]
+Evals: 12/12 casos OK (100%) | meta >= 85%
+  [OK  ] E01
+  [OK  ] E02
+  [OK  ] E03
+  [OK  ] E04
+  [OK  ] E05
+  [OK  ] E06
+  [OK  ] E07
+  [OK  ] E08
+  [OK  ] E09
+  [OK  ] E10
+  [OK  ] E11
+  [OK  ] E12
+
+Notas de la corrida (2026-11-22):
+- Modelo: openai/gpt-oss-120b (Groq real). Dataset rebaselineado tras ampliar el corpus
+  de 9 a 16 paquetes; las expectativas anteriores apuntaban a IDs que ya no son los
+  mejores match semantics.
+- Filtro por región en la recuperación (Corcovado/Chiloé/Puñihuil → Los Lagos,
+  Paine → Magallanes, Pucón/Araucanía → Araucanía, Aysén → Aysén). Corrige E07/E12.
+- El veto de la regla 3 ya no anula un paquete que el propio texto recomienda
+  (FRASE_SIN_DATOS + ID citado), pero [SIN_COBERTURA] sigue vetando siempre.
+- Cambios de expectativa con justificación (campo "justificacion" en eval_dataset.json):
+  E04 PAQ-009 → PAQ-016 (trekking real de Paine; PAQ-009 era MTB en Pucón).
+  E05 PAQ-004 → null (clima adverso en Los Lagos; la alternativa es de otra región
+  y el LLM la veta; no se habilita reserva). Caso marcado solo_groq.
+  E08 null → PAQ-013 (alternativa validada por herramientas tras conflicto de guía).
+  E09 PAQ-001 → null (PAQ-001 es kayak suave; PAQ-007, el avanzado, está fuera de
+  temporada en octubre). Caso marcado solo_groq.
+- Modo determinista (ClienteFalso): 10/10 casos aplicables; E05 y E09 se omiten
+  porque el cliente falso no emite el veto de cobertura del LLM real.
+- Evidencia complementaria: logs/trace_evals.jsonl (traza de los 12 casos reales).

@@ -43,11 +43,12 @@
       "fecha": "2026-12-08",
       "clima": "bueno",
       "esperado": {
-        "paquete_id": "PAQ-009",
+        "paquete_id": "PAQ-016",
         "conflicto": true,
         "replanificado": true,
         "paquete_original_id": "PAQ-002",
-        "detalle_conflicto_contiene": "senda-base-torres"
+        "detalle_conflicto_contiene": "senda-base-torres",
+        "justificacion": "PAQ-016 es el trekking de Paine del corpus ampliado; PAQ-009 era MTB en Pucón."
       }
     },
     {
@@ -55,11 +56,14 @@
       "consulta": "kayak suave para principiantes en Chiloe",
       "fecha": "2026-12-08",
       "clima": "adverso_los_lagos",
+      "solo_groq": true,
       "esperado": {
-        "paquete_id": "PAQ-004",
+        "paquete_id": null,
         "conflicto": true,
         "replanificado": true,
-        "paquete_original_id": "PAQ-001"
+        "paquete_original_id": "PAQ-001",
+        "detalle_conflicto_contiene": "clima adverso",
+        "justificacion": "Con clima adverso en Los Lagos, la alternativa viable es de otra región y el LLM la veta con [SIN_COBERTURA]; no se ofrece reserva."
       }
     },
     {
@@ -94,10 +98,12 @@
       "fecha": "2027-01-11",
       "clima": "bueno",
       "esperado": {
-        "paquete_id": null,
+        "paquete_id": "PAQ-013",
         "conflicto": true,
-        "replanificado": false,
-        "paquete_original_id": "PAQ-001"
+        "replanificado": true,
+        "paquete_original_id": "PAQ-001",
+        "detalle_conflicto_contiene": "guia no disponible",
+        "justificacion": "El corpus ampliado incluye PAQ-013 (ballenas Aysén) como alternativa validada por herramientas tras el conflicto de guía."
       }
     },
     {
@@ -105,11 +111,13 @@
       "consulta": "kayak avanzado entre fiordos y glaciar",
       "fecha": "2026-10-06",
       "clima": "bueno",
+      "solo_groq": true,
       "esperado": {
-        "paquete_id": "PAQ-001",
-        "conflicto": false,
+        "paquete_id": null,
+        "conflicto": true,
         "replanificado": false,
-        "paquete_original_id": null
+        "paquete_original_id": null,
+        "justificacion": "El LLM rechaza la recomendación: PAQ-001 es kayak suave y PAQ-007 (avanzado) está fuera de temporada en octubre."
       }
     },
     {

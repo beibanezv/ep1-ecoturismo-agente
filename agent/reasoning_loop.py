@@ -47,11 +47,51 @@ def _sin_tildes(texto: str) -> str:
     ).lower()
 
 
+def _rechazo_del_texto(texto: str, paquete_id: str | None) -> bool:
+    """Distinguye un veto real de la regla 3 de una cita del paquete ya validado."""
+    if MARCADOR_SIN_COBERTURA in texto:
+        return True
+    if _sin_tildes(FRASE_SIN_DATOS) in _sin_tildes(texto):
+        if paquete_id and re.search(r"PAQ\D{0,3}" + re.escape(paquete_id[-3:]), texto):
+            return False
+        return True
+    return False
+
+
+def _region_de_consulta(texto: str) -> str | None:
+    normalizado = _sin_tildes(texto)
+    for alias, region in ALIAS_REGION.items():
+        if _sin_tildes(alias) in normalizado:
+            return region
+    return None
+
+
+def _filtro_paquetes(region: str | None) -> dict:
+    if region:
+        return {"$and": [{"tipo": "paquete"}, {"region": region}]}
+    return {"tipo": "paquete"}
+
+
 # Puerta fuera-de-dominio (D11): si ni el mejor fragmento se parece a la
 # consulta, no se queman tools ni LLM; se redirige al ambito de la agencia.
 # Calibrado 2026-09-11: 12 consultas validas con top-1 <= 0.38, 6 fuera de
 # dominio con top-1 >= 0.72. Umbral 0.55 deja margen amplio a ambos lados.
 UMBRAL_FUERA_DE_DOMINIO = 0.55
+
+ALIAS_REGION = {
+    "corcovado": "Los Lagos",
+    "chiloe": "Los Lagos",
+    "punihuil": "Los Lagos",
+    "puerto montt": "Los Lagos",
+    "los lagos": "Los Lagos",
+    "torres del paine": "Magallanes",
+    "magallanes": "Magallanes",
+    "paine": "Magallanes",
+    "pucon": "Araucanía",
+    "araucania": "Araucanía",
+    "conguillio": "Araucanía",
+    "aysen": "Aysén",
+}
 
 TEXTO_FUERA_DE_DOMINIO = (
     "Solo puedo ayudar con itinerarios de ecoturismo en el sur de Chile "
@@ -128,10 +168,7 @@ class AgentePlanificador:
         pedido = consulta + (f" Fecha del viaje: {fecha}." if fecha else "")
         usuario = armar_usuario(pedido, fragmentos, herramientas or None, tarea=tarea)
         respuesta = self.llm.completar(sistema, usuario, on_chunk=on_chunk)
-        rechazo = (
-            MARCADOR_SIN_COBERTURA in respuesta.texto
-            or _sin_tildes(FRASE_SIN_DATOS) in _sin_tildes(respuesta.texto)
-        )
+        rechazo = _rechazo_del_texto(respuesta.texto, paquete_id)
         texto = REGEX_MARCADOR.sub("", respuesta.texto).strip()
         detalle_respuesta = detalle
         if rechazo:
@@ -201,7 +238,8 @@ class AgentePlanificador:
             ultimo = self.memoria.historial(sesion_id, ultimos=1)
             if ultimo and ultimo[0].get("paquete_id"):
                 consulta_rag = f"{consulta} {ultimo[0]['paquete_id']}"
-        fragmentos = self.recuperador.buscar(consulta_rag, k=self.k, filtro={"tipo": "paquete"})
+        region = _region_de_consulta(consulta_rag)
+        fragmentos = self.recuperador.buscar(consulta_rag, k=self.k, filtro=_filtro_paquetes(region))
         self.trazador.registrar(
             "recuperacion",
             paquete_ids=[f.fuente for f in fragmentos],
@@ -400,7 +438,7 @@ class AgentePlanificador:
         pedido = usuario + (f" Fecha del viaje: {fecha}." if fecha else "")
         usr = armar_usuario(pedido, fragmentos, pedido_herramientas or None)
         respuesta = self.llm.completar(SISTEMA_BASE, usr, on_chunk=on_chunk)
-        if MARCADOR_SIN_COBERTURA in respuesta.texto or _sin_tildes(FRASE_SIN_DATOS) in _sin_tildes(respuesta.texto):
+        if _rechazo_del_texto(respuesta.texto, paquete_id):
             # Regla 3/8: el agente no encontro paquete cubierto para el pedido
             # (p. ej. destino fuera de cobertura); veta el top-1 del RAG.
             # El marcador es literal; la frase se compara sin tildes porque
