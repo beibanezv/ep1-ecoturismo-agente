@@ -16,7 +16,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
 from agent.reasoning_loop import AgentePlanificador  # noqa: E402
-from agent.llm_client import ClienteFalso  # noqa: E402
+from agent.llm_client import ClienteFalso, ClienteGroq  # noqa: E402
 from agent.trace import Trazador  # noqa: E402
 
 DATASET = RAIZ / "tests" / "eval_dataset.json"
@@ -90,7 +90,9 @@ def main() -> int:
     meta = dataset.get("meta", 0.85)
     trazador = Trazador(TRACE_EVALS)
     proveedores = {"bueno": clima_bueno, "adverso_los_lagos": clima_adverso_los_lagos}
-    agente = AgentePlanificador(llm=ClienteFalso(), trazador=trazador, proveedor_clima=proveedores["bueno"])
+    llm = ClienteGroq() if "--groq" in sys.argv else ClienteFalso()
+    print(f"LLM: {llm.modelo}")
+    agente = AgentePlanificador(llm=llm, trazador=trazador, proveedor_clima=proveedores["bueno"])
 
     aciertos = 0
     veredictos = []
