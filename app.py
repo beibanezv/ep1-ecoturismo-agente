@@ -29,7 +29,7 @@ init_langsmith()
 st.set_page_config(
     page_title="Mesa de Viaje · Itinerarios",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
 CASO_BALLENAS = {
