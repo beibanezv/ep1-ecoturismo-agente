@@ -29,6 +29,11 @@ Checklist mínimo para publicar la demo en la instancia del laboratorio.
    Probar los dos casos del guion con el modo determinista activo.
 7. **Monitoreo.** El panel de observabilidad de la app lee `logs/metricas.jsonl`
    y `logs/trace.jsonl`; revisarlos tras la demo para capturar evidencia.
+8. **LangSmith opcional.** Ya está integrado en `agent/observabilidad.py`:
+   `init_langsmith()` y `traceable()` funcionan sin clave. Si quieres trazas
+   externas, agrega `LANGSMITH_API_KEY` al `.env` de la instancia.
+9. **Sin FastAPI.** El health check de Streamlit cubre la supervisión; agregar
+   otro servicio solo duplicaría superficie y costos en el lab.
 
 Nota: los avisos `ModuleNotFoundError: torchvision` del watcher de Streamlit son
 inofensivos; no detienen la aplicación.
