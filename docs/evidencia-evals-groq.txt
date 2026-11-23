@@ -38,3 +38,5 @@ Notas de la corrida (2026-11-22):
 - Modo determinista (ClienteFalso): 10/10 casos aplicables; E05 y E09 se omiten
   porque el cliente falso no emite el veto de cobertura del LLM real.
 - Evidencia complementaria: logs/trace_evals.jsonl (traza de los 12 casos reales).
+
+2026-11-23 bloque 1 OWASP: pytest 54 passed; evals Groq 11/12 (92%), E06 falho por no determinismo; diagnostico puntual E06 PAQ-003 correcto.

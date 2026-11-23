@@ -10,6 +10,7 @@ import json
 import re
 from pathlib import Path
 
+from agent.seguridad import sanitizar_salida_correo
 from tools.reserva import DIR_PAQUETES
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -89,6 +90,7 @@ def redactar_correo(reserva: dict, llm) -> dict:
     asunto = despues.split("\n", 1)[0].strip()
     resto = despues.split("\n", 1)[1] if "\n" in despues else ""
     cuerpo = (antes + "\n" + resto).strip()
+    asunto, cuerpo = sanitizar_salida_correo(asunto, cuerpo)
     if not asunto or len(cuerpo) < 20:
         return plantilla_correo(reserva)
     # Anti-invento: datos esenciales en el cuerpo; ningun otro paquete, fecha o

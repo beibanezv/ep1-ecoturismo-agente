@@ -10,6 +10,7 @@ import smtplib
 from email.message import EmailMessage
 from pathlib import Path
 
+from agent.seguridad import sanitizar_salida_correo
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
@@ -24,8 +25,8 @@ def configurado() -> bool:
 def enviar_correo(destino: str, asunto: str, cuerpo: str) -> dict:
     """Envia el correo. Retorna {'ok': bool, 'detalle': str}; no lanza."""
     destino = (destino or "").strip()
-    if not RE_EMAIL.match(destino):
-        return {"ok": False, "detalle": f"correo destino invalido: '{destino or 'vacio'}'"}
+    if len(destino) > 254 or not RE_EMAIL.match(destino):
+        return {"ok": False, "detalle": "correo destino invalido"}
     usuario = os.getenv("SMTP_USER", "")
     clave = os.getenv("SMTP_PASS", "")
     if not (usuario and clave):
@@ -36,6 +37,7 @@ def enviar_correo(destino: str, asunto: str, cuerpo: str) -> dict:
     except ValueError:
         # Configuracion invalida: avisa sin lanzar tras la reserva.
         return {"ok": False, "detalle": "SMTP_PORT no es numerico"}
+    asunto, cuerpo = sanitizar_salida_correo(asunto, cuerpo)
     mensaje = EmailMessage()
     mensaje["From"] = usuario
     mensaje["To"] = destino
