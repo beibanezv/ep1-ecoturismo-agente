@@ -2,7 +2,7 @@
 
 **Solución basada en LLM y RAG para itinerarios de ecoturismo en el sur de Chile**
 
-Estudiante: [NOMBRE] · Sección: [SECCIÓN] · Docente: [DOCENTE] · Noviembre 2026
+Estudiante: Benjamín Ibáñez · Sección: 001D · Docente: Giocrisrai Godoy Bonillo · 22 de noviembre de 2026
 
 ## 1. Análisis del caso organizacional
 
@@ -36,7 +36,7 @@ El sistema usa tres prompts separados en `agent/prompts.py`. `SISTEMA_BASE` fija
 
 ### 2.2 Pipelines RAG
 
-La recuperación combina dos fuentes. El pipeline **interno** usa `ingestion/ingest.py` para chunkificar los 16 paquetes y cargarlos en ChromaDB con embeddings locales `paraphrase-multilingual-MiniLM-L12-v2`; `agent/retriever.py` recupera los fragmentos más cercanos y expone `Fragmento` con id, texto y distancia. El pipeline **externo** consulta Open-Meteo para el clima, `trail_status.json` para los senderos y `guias_roster.json` para la agenda de guías; ambos se normalizan como herramientas antes de entrar al prompt. Durante la replanificación, `tools/replanner.py` vuelve a recuperar con la consulta enriquecida con el `paquete_id` recordado de la sesión, de modo que un follow-up como "algo similar pero más barato" no cambie de dominio.
+La recuperación combina dos fuentes. El pipeline **interno** usa `ingestion/ingest.py` para chunkificar los 26 paquetes y cargarlos en ChromaDB con embeddings locales `paraphrase-multilingual-MiniLM-L12-v2`; `agent/retriever.py` recupera los fragmentos más cercanos y expone `Fragmento` con id, texto y distancia. El corpus ampliado cubre Los Ríos (Valdivia, Lago Ranco), Araucanía (Nahuelbuta), Los Lagos (Llanquihue, Pérez Rosales, Hornopirén), Aysén (Cerro Castillo, Laguna San Rafael) y Magallanes (Dientes de Navarino, fiordos), con 7 guías y 32 senderos. El pipeline **externo** consulta Open-Meteo para el clima, `trail_status.json` para los senderos y `guias_roster.json` para la agenda de guías; ambos se normalizan como herramientas antes de entrar al prompt. Durante la replanificación, `tools/replanner.py` vuelve a recuperar con la consulta enriquecida con el `paquete_id` recordado de la sesión, de modo que un follow-up como "algo similar pero más barato" no cambie de dominio.
 
 ![Figura 2. Flujo de adaptación ante conflictos](figura-2-adaptacion.png)
 
@@ -90,7 +90,7 @@ LangGraph define el grafo `planificar → ¿reservar? → reservar`, con `decide
 | Precisión RAG | Context precision / recall | 0,28 / 1,00 | `tests/metricas_rag.json` |
 | Latencia (50 corridas) | Media / p50 / p95 | 410,08 / 365,72 / 545,89 ms | `docs/metricas_ep3.csv` |
 | Latencia (traza UI) | p50 / p95 histórico | 761 / 2408 ms | Panel de observabilidad |
-| Consistencia | Suite pytest / evaluaciones | 46/46 / 12/12 | `pytest -q`, `tests.eval_agent` |
+| Consistencia | Suite pytest / evaluaciones | 57/57 / 12/12 (Groq real) | `pytest -q`, `tests.eval_agent --groq` |
 | Errores | Tasa en corrida controlada | 0 % | `logs/metricas_ep3.jsonl` |
 | Recursos | Memoria pico (tracemalloc) | 2899,6 KB | `logs/metricas_ep3.jsonl` |
 
@@ -104,7 +104,7 @@ El análisis de `trace_evals.jsonl` (5.654 eventos, 396 consultas) mostró 9,28 
 
 ### 4.3 Seguridad y uso responsable
 
-Las credenciales de Groq y SMTP se leen desde variables de entorno y no se escriben en logs. El modo determinista desactiva red y correo. La puerta de dominio evita responder fuera del caso organizacional y la revalidación anti-invención del corresponsal bloquea paquetes, fechas o precios inventados. El riesgo abierto es la presencia de texto libre del cliente y nombres de guía en las trazas: si el sistema sale del entorno académico, esos campos deben seudonimizarse. También se recomienda limitar la tasa de consultas y presupuestar tokens antes de exponer el servicio al público. La IA se usó como apoyo de redacción y generación de apoyo técnico; ideas, decisiones y reflexiones son responsabilidad del equipo.
+Las credenciales de Groq, LangSmith y SMTP se leen desde variables de entorno y no se escriben en logs. El modo determinista —activo por defecto en la demo— desactiva red y correo. La puerta de dominio evita responder fuera del caso organizacional y la revalidación anti-invención del corresponsal bloquea paquetes, fechas o precios inventados. Se implementaron controles alineados con el OWASP Top 10 for LLM Applications (2025): delimitación del pedido como dato no confiable y regla anti-inyección en el prompt (LLM01/LLM07), redacción de secretos y PII en trazas (LLM02), corpus verificado por checksum y manifiesto (LLM04), escape HTML y saneamiento de correo (LLM05), reserva y correo solo mediante acción explícita (LLM06), filtro regional y umbral de distancia en la recuperación (LLM08), citas obligatorias y marcador `[SIN_COBERTURA]` (LLM09), y límite de 12 solicitudes por minuto con longitud acotada y timeouts (LLM10). El detalle de la matriz, las pruebas de regresión y el guion ante el desafío en vivo están en `docs/OWASP_SEGURIDAD.md`; la cadena de dependencias queda fijada por `uv.lock` (LLM03). La IA se usó como apoyo de redacción y generación de apoyo técnico; ideas, decisiones y reflexiones son responsabilidad del equipo.
 
 ## 5. Conclusiones y reflexión ética
 
