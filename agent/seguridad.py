@@ -5,8 +5,13 @@ confiables y redacta secretos/PII antes de escribir trazas o correos.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
+import time
+from collections import defaultdict, deque
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 MAX_CONSULTA = 1000
@@ -125,3 +130,48 @@ def sanitizar_salida_correo(asunto: Any, cuerpo: Any) -> tuple[str, str]:
         return RE_ESPACIOS.sub(" ", texto).strip()[:maximo]
 
     return limpio(asunto, MAX_ASUNTO), limpio(cuerpo, MAX_CUERPO)
+
+
+class Limitador:
+    """Rate limit simple en memoria, por clave (sesion + modo)."""
+
+    def __init__(self, limite: int = 12, ventana: float = 60.0):
+        self.limite = limite
+        self.ventana = ventana
+        self._eventos: dict[str, deque[float]] = defaultdict(deque)
+
+    def permitir(self, clave: str) -> bool:
+        ahora = time.monotonic()
+        cola = self._eventos[clave]
+        while cola and ahora - cola[0] >= self.ventana:
+            cola.popleft()
+        if len(cola) >= self.limite:
+            return False
+        cola.append(ahora)
+        return True
+
+
+def checksum_paquetes(directorio: Path, nombres: list[str] | None = None) -> str:
+    """Hash determinista del corpus; detecta modificaciones o paquetes nuevos."""
+    manifiesto = directorio.parent / ".checksum_manifest.json"
+    if nombres is None and manifiesto.exists():
+        nombres = json.loads(manifiesto.read_text(encoding="utf-8"))
+    archivos = (
+        [directorio / nombre for nombre in sorted(nombres)]
+        if nombres is not None
+        else sorted(directorio.glob("PAQ-*.json"))
+    )
+    if not archivos:
+        raise ValidacionError("corpus vacio")
+    digest = hashlib.sha256()
+    for archivo in archivos:
+        digest.update(archivo.name.encode("utf-8"))
+        digest.update(archivo.read_bytes())
+    return digest.hexdigest()
+
+
+def verificar_corpus(directorio: Path, esperado: str) -> bool:
+    try:
+        return checksum_paquetes(directorio) == esperado
+    except (OSError, ValidacionError, ValueError):
+        return False

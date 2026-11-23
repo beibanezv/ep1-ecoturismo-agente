@@ -21,6 +21,7 @@ from agent.llm_client import ClienteFalso, ClienteLangChain
 from agent.metricas import fases_desde_trace, leer_metricas, resumen
 from agent.observabilidad import init_langsmith
 from agent.reasoning_loop import AgentePlanificador
+from agent.seguridad import Limitador, verificar_corpus
 from agent.trace import Trazador
 from tools.weather import (
     describir_pronostico,
@@ -30,6 +31,12 @@ from tools.weather import (
 )
 
 init_langsmith()
+
+CHECKSUM_CORPUS = (RAIZ / "data/internal/.checksum_paquetes").read_text().strip()
+if not verificar_corpus(RAIZ / "data/internal/paquetes", CHECKSUM_CORPUS):
+    st.error("Corpus modificado: la demo se detiene por integridad (OWASP LLM04).")
+    st.stop()
+LIMITADOR = Limitador()
 
 st.set_page_config(
     page_title="Mesa de Viaje · Itinerarios",
@@ -495,6 +502,9 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
     if not consulta.strip():
         st.error("Escribe un pedido antes de preparar el itinerario.")
         return
+    if not LIMITADOR.permitir(f"{sesion or 'anon'}:planificar"):
+        st.error("Limite de solicitudes alcanzado. Espera un minuto (OWASP LLM10).")
+        return
     if not fake and not os.getenv("GROQ_API_KEY"):
         st.error("Falta GROQ_API_KEY en .env. Activa el modo determinista o configura la clave.")
         return
@@ -545,6 +555,9 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
 def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) -> None:
     if not consulta.strip():
         st.error("Escribe una consulta antes de preguntar.")
+        return
+    if not LIMITADOR.permitir(f"{sesion or 'anon'}:consultar"):
+        st.error("Limite de solicitudes alcanzado. Espera un minuto (OWASP LLM10).")
         return
     if not fake and not os.getenv("GROQ_API_KEY"):
         st.error("Falta GROQ_API_KEY en .env. Activa el modo determinista o configura la clave.")
@@ -876,7 +889,9 @@ with st.sidebar:
     sesion = st.text_input("Sesión", key="sesion")
     fake = st.toggle(
         "Modo determinista",
-        help="ClienteFalso y clima fijo: sin red, sin cuota y sin correo real.",
+        value=True,
+        key="fake",
+        help="Por defecto, sin red ni cuota. Activa Groq solo en la demo controlada.",
     )
     with st.expander("Detalle técnico"):
         st.caption("RAG · 16 paquetes · ChromaDB · LangGraph")
