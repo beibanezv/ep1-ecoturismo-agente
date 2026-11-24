@@ -10,13 +10,67 @@ from tools.replanner import mes_de_fecha
 from tools.reserva import DIR_PAQUETES
 
 
+MESES_TEXTO = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
+
+
+def _normalizar(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto.lower())
+                   if not unicodedata.combining(c))
+
+
 def pide_fechas(mensaje: str) -> bool:
-    # shortcut: reconoce preguntas comunes sin fecha escrita; ampliar si aparecen más variantes.
-    texto = "".join(c for c in unicodedata.normalize("NFD", mensaje.lower())
-                    if not unicodedata.combining(c))
-    return not re.search(r"\d", texto) and bool(re.search(
+    # shortcut: ampliar si aparecen más variantes de fecha flexible.
+    texto = _normalizar(mensaje)
+    if re.search(r"\d", texto):
+        return False
+    if re.search(r"\b(?:" + "|".join(MESES_TEXTO) + r"|semana)\b", texto):
+        return False
+    return bool(re.search(
         r"\b(?:fechas?|cuando|agenda|que dias?|dias disponibles)\b", texto
     ))
+
+
+def fechas_flexibles(mensaje: str, paquete_id: str | None = None, *,
+                     limite: int = 3, hoy: date | None = None) -> list[str]:
+    """Propone fechas del roster, nunca inventadas, para lenguaje flexible."""
+    texto = _normalizar(mensaje)
+    id_dicho = re.search(r"\bpaq-\d+\b", texto)
+    pid = id_dicho.group(0).upper() if id_dicho else paquete_id
+    if not pid:
+        sugeridos = paquetes_sugeridos(mensaje, limite=1)
+        pid = sugeridos[0]["id"] if sugeridos else None
+    if not pid:
+        return []
+    paquete = None
+    for archivo in sorted(DIR_PAQUETES.glob("PAQ-*.json")):
+        candidato = json.loads(archivo.read_text(encoding="utf-8"))
+        if candidato["id"] == pid:
+            paquete = candidato
+            break
+    if not paquete:
+        return []
+    mes = next((m for m in MESES_TEXTO if re.search(rf"\b{m}\b", texto)), None)
+    semana = bool(re.search(r"\b(?:esta|proxima)\s+semana\b|\bsemana\s+que\s+viene\b", texto))
+    pregunta = bool(re.search(
+        r"\b(?:fechas?|cuando|agenda|que dias?|dias disponibles)\b", texto
+    ))
+    if not (mes or semana or pregunta):
+        return []
+    hoy = hoy or date.today()
+    guia = cargar_roster().get(paquete["guia_asignado"], {})
+    fechas = sorted({
+        dia for valores in guia.get("disponibilidad", {}).values() for dia in valores
+        if dia > hoy.isoformat()
+    })
+    if mes:
+        fechas = [dia for dia in fechas if mes_de_fecha(dia) == mes]
+    if semana:
+        fechas = [dia for dia in fechas if 0 <= (date.fromisoformat(dia) - hoy).days <= 7]
+    fechas = [dia for dia in fechas if mes_de_fecha(dia) in paquete["temporada"]]
+    return fechas[:limite]
 
 
 def paquetes_sugeridos(consulta: str, limite: int = 3) -> list[dict]:

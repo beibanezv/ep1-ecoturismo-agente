@@ -1445,7 +1445,7 @@ def _dialog_reservar(resultado, fecha, cliente, fake, sesion=None):
 def _dialog_chat(fecha, cliente, sesion, fake):
         from datetime import date
 
-        from tools.alternativas_chat import buscar_opciones, pide_fechas
+        from tools.alternativas_chat import buscar_opciones, fechas_flexibles, pide_fechas
 
         historial = list(st.session_state.get("chat_historial", []))
         revision_actual = st.session_state.get("chat_revision")
@@ -1501,13 +1501,18 @@ def _dialog_chat(fecha, cliente, sesion, fake):
         )
         if st.button("Enviar", type="primary", use_container_width=True) and pregunta.strip():
             datos_fechas = (revision_actual or {}).get("datos") or (st.session_state.get("chat_borrador") or {})
-            if pide_fechas(pregunta) and datos_fechas.get("paquete_id"):
+            opciones_fechas = fechas_flexibles(
+                pregunta, paquete_id=datos_fechas.get("paquete_id"), hoy=date.today()
+            )
+            if opciones_fechas or (pide_fechas(pregunta) and datos_fechas.get("paquete_id")):
                 if revision_actual:
                     revision_actual["accion"] = "fechas"
-                pid_fechas = datos_fechas["paquete_id"]
-                fecha_referencia = datos_fechas.get("fecha") or fecha or date.today().isoformat()
-                opciones_fechas = buscar_opciones(pid_fechas, fecha_referencia)["fechas"]
-                nombre_fechas = (_cargar_paquete(pid_fechas) or {}).get("nombre", pid_fechas)
+                pid_fechas = datos_fechas.get("paquete_id")
+                if not opciones_fechas:
+                    fecha_referencia = datos_fechas.get("fecha") or fecha or date.today().isoformat()
+                    opciones_fechas = buscar_opciones(pid_fechas, fecha_referencia)["fechas"]
+                nombre_fechas = ((_cargar_paquete(pid_fechas) or {}).get("nombre", pid_fechas)
+                                 if pid_fechas else "el paseo")
                 if opciones_fechas:
                     texto_fechas = ", ".join(date.fromisoformat(f).strftime("%d/%m/%Y") for f in opciones_fechas)
                     respuesta_fechas = (

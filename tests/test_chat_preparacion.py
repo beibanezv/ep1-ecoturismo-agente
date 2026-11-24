@@ -153,6 +153,7 @@ def test_preguntar_por_fechas_da_opciones_concretas_sin_llamar_al_modelo(ui, mon
     monkeypatch.setattr(alternativas, "buscar_opciones", lambda *a: {
         "fechas": ["2027-02-03", "2027-02-05"], "paquetes": [],
     })
+    monkeypatch.setattr(alternativas, "fechas_flexibles", lambda *a, **k: [])
     st.accion = "Enviar"
     st.mensaje = "¿qué fechas tienes?"
     with pytest.raises(Rerun):
@@ -174,6 +175,7 @@ def test_preguntar_por_fechas_sin_fecha_en_el_borrador_usa_la_fecha_actual(ui, m
         return {"fechas": ["2027-02-03"], "paquetes": []}
 
     monkeypatch.setattr(alternativas, "buscar_opciones", buscar)
+    monkeypatch.setattr(alternativas, "fechas_flexibles", lambda *a, **k: [])
     st.session_state["chat_borrador"] = {"paquete_id": "PAQ-006", "fecha": None}
     st.accion = "Enviar"
     st.mensaje = "¿qué fechas tienes?"
@@ -181,6 +183,23 @@ def test_preguntar_por_fechas_sin_fecha_en_el_borrador_usa_la_fecha_actual(ui, m
         espacio["_dialog_chat"]("2027-01-09", "Demo", "demo", False)
 
     assert recibidos == [("PAQ-006", "2027-01-09")]
+    assert llamadas == []
+
+
+def test_consulta_flexible_de_fechas_usa_roster_sin_llamar_al_modelo(ui, monkeypatch):
+    import tools.alternativas_chat as alternativas
+
+    st, espacio, llamadas = ui
+    monkeypatch.setattr(alternativas, "fechas_flexibles", lambda *a, **k: [
+        "2027-12-03", "2027-12-10",
+    ])
+    st.accion = "Enviar"
+    st.mensaje = "¿qué fechas tiene PAQ-001 en diciembre?"
+    with pytest.raises(Rerun):
+        espacio["_dialog_chat"]("2027-01-09", "Demo", "demo", False)
+
+    conversacion = " ".join(texto for _, texto in st.session_state["chat_historial"])
+    assert "03/12/2027" in conversacion and "10/12/2027" in conversacion
     assert llamadas == []
 
 
@@ -496,7 +515,10 @@ def test_crear_reserva_no_puede_recibir_fecha_distinta_de_la_preparada(ui, monke
     assert guardadas == [("PAQ-019", "2027-01-30")]
 
 
-def test_consulta_fallida_no_deja_preparar_ni_reservar_el_estado_anterior(ui):
+def test_consulta_fallida_no_deja_preparar_ni_reservar_el_estado_anterior(ui, monkeypatch):
+    import tools.alternativas_chat as alternativas
+
+    monkeypatch.setattr(alternativas, "fechas_flexibles", lambda *a, **k: [])
     st, espacio, llamadas = ui
     st.accion, st.mensaje = "Enviar", "cambio al 31 de enero de 2027"
     st.session_state["resultado"] = {"paquete_id": "PAQ-019", "fecha": "2027-01-30"}
