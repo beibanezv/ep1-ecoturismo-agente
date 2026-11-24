@@ -4,6 +4,9 @@
 **Alcance:** lectura de `agent/`, `tools/`, `app.py`, `main.py`, `tests/`, `data/` y documentación.
 **Estado:** pendiente de revisión. No se corrigió nada.
 **Nota:** no se ejecutó `pytest`; los hallazgos son por lectura de código y datos.
+**Estado 2026-11-23:** inventario histórico; varios puntos ya fueron corregidos y
+verificados en `tests/test_mustfix_2026.py` y `tests/test_should_nice_2026.py`.
+Para el estado actual, ver `README.md` y `docs/OWASP_SEGURIDAD.md`.
 
 ---
 

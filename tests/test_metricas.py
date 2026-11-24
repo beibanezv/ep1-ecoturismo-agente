@@ -33,15 +33,21 @@ def test_medir_registra_y_relanza_errores(tmp_path):
     assert guardado["error"] == "ValueError: boom"
 
 
-def test_fases_desde_trace_calcula_deltas():
-    eventos = [
+def test_fases_desde_trace_solo_usar_spans_reales():
+    sin_spans = [
         {"tipo": "consulta", "t_ms": 1000},
         {"tipo": "recuperacion", "t_ms": 1125},
         {"tipo": "respuesta_final", "t_ms": 1400},
     ]
-    fases = fases_desde_trace(eventos)
-    assert [f["de"] for f in fases] == ["consulta", "recuperacion"]
-    assert [f["latencia_ms"] for f in fases] == [125, 275]
+    # Las diferencias entre eventos antiguos no son tiempos de herramientas.
+    assert fases_desde_trace(sin_spans) == []
+    con_span = sin_spans + [{
+        "tipo": "span", "de": "consulta", "a": "recuperacion",
+        "duration_ms": 125,
+    }]
+    assert fases_desde_trace(con_span) == [{
+        "de": "consulta", "a": "recuperacion", "latencia_ms": 125,
+    }]
 
 
 def test_resumen_agrega_latencia_y_tasa_error():

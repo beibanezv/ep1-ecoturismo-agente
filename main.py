@@ -16,19 +16,23 @@ from pathlib import Path
 
 from agent.llm_client import ClienteFalso, ClienteGroq, ClienteLangChain
 from agent.observabilidad import init_langsmith
+from agent.orquestacion import ejecutar_turno
 from agent.reasoning_loop import AgentePlanificador
 from tools.weather import pronostico, pronostico_determinista
 
 RAIZ = Path(__file__).resolve().parent
 
 
-def mostrar_trace(archivo: str, omitir: int = 0) -> None:
+def mostrar_trace(archivo: str, omitir: int = 0, *, trace_id: str | None = None) -> None:
     if not archivo:
         return
-    lineas = Path(archivo).read_text(encoding="utf-8").strip().split("\n")
+    texto = Path(archivo).read_text(encoding="utf-8").strip()
+    lineas = [linea for linea in texto.splitlines() if linea]
     print("\n--- TRAZABILIDAD (trace.jsonl) ---")
     for linea in lineas[omitir:]:
         e = json.loads(linea)
+        if trace_id and e.get("trace_id") != trace_id:
+            continue
         partes = [f"[{e['paso']:02d}] {e['tipo']}"]
         for clave, valor in e.items():
             if clave in ("paso", "tipo", "hora_utc"):
@@ -78,7 +82,7 @@ def main() -> int:
     print(f"LLM: {type(llm).__name__}\n")
 
     try:
-        r = agente.planificar(args.consulta, fecha=args.fecha, sesion_id=args.sesion)
+        r = ejecutar_turno(agente, args.consulta, fecha=args.fecha, sesion_id=args.sesion, modo="plan")
     except ValueError as e:
         print(f"Error: {e}")
         return 2
@@ -105,9 +109,10 @@ def main() -> int:
     print(f"Conflictos:        {r.detalle_conflicto}")
     print(f"Fuentes citadas:   {', '.join(r.fuentes_citadas) if r.fuentes_citadas else '(ninguna)'}")
     print(f"Trace:             {r.archivo_trace}")
+    print(f"Ruta runtime:      {getattr(r, 'ruta_runtime', '(sin evidencia)')}")
 
     if args.pasos:
-        mostrar_trace(r.archivo_trace, omitir=lineas_previas)
+        mostrar_trace(r.archivo_trace, omitir=lineas_previas, trace_id=r.trace_id)
     return 0
 
 

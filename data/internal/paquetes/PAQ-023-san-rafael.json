@@ -1,0 +1,18 @@
+{
+  "id": "PAQ-023",
+  "nombre": "Glaciares de la Laguna San Rafael",
+  "region": "Aysén",
+  "tipo_actividad": "observacion_fauna",
+  "dificultad": "principiante",
+  "dias": 3,
+  "temporada": ["enero", "febrero", "marzo", "abril"],
+  "guia_asignado": "GUI-005",
+  "capacidad_max": 12,
+  "precio_clp": 520000,
+  "resumen": "Navegacion desde Puerto Aysen por los canales de la Patagonia hasta la Laguna San Rafael, frente al glaciar San Rafael. Observacion de fauna marina, aves y desprendimientos de hielo, con guia biologo marino.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Embarque en Puerto Aysen, navegacion por el canal y avistamiento de aves marinas", "lugar": "Puerto Aysén", "sendero": null},
+    {"dia": 2, "actividad": "Llegada a la Laguna San Rafael, acercamiento al frente glaciar y charla de glaciologia a bordo", "lugar": "Laguna San Rafael", "sendero": null},
+    {"dia": 3, "actividad": "Navegacion de retorno por los canales con busqueda de lobos marinos y cierre en Puerto Aysen", "lugar": "Canales de Aysén", "sendero": null}
+  ]
+}

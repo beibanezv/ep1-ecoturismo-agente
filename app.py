@@ -1,13 +1,14 @@
 """Mesa de Viaje: interfaz Streamlit del agente de itinerarios (EP2).
 
 La UI usa el mismo `AgentePlanificador` que el nodo `planificar` del grafo:
-RAG, tools, replanificación, memoria y traza. Por defecto habla con Groq;
-el interruptor "Modo determinista" usa `ClienteFalso` y queda rotulado.
+RAG, tools, replanificación, memoria y traza. Por defecto usa `ClienteFalso`
+(sin red ni cuota); el interruptor permite activar Groq y queda rotulado.
 """
 import html
 import json
 import os
 import unicodedata
+from contextlib import nullcontext
 from pathlib import Path
 
 import pandas as pd
@@ -18,14 +19,27 @@ RAIZ = Path(__file__).resolve().parent
 load_dotenv(RAIZ / ".env")
 
 from agent.llm_client import ClienteFalso, ClienteLangChain
-from agent.metricas import fases_desde_trace, leer_metricas, resumen
+from agent.metricas import (
+    fases_desde_trace,
+    filtrar_mediciones,
+    leer_metricas_detallado,
+    resumen,
+)
+from agent.memoria import MemoriaAgente
 from agent.observabilidad import init_langsmith
+from agent.orquestacion import ejecutar_turno
 from agent.reasoning_loop import AgentePlanificador
-from agent.seguridad import Limitador, verificar_corpus
+from agent.seguridad import (
+    Limitador,
+    LimitadorGlobal,
+    id_sesion_navegador,
+    verificar_corpus,
+)
 from agent.trace import Trazador
 from tools.weather import (
     describir_pronostico,
     es_conflicto_climatico,
+    estado_climatico,
     pronostico_determinista,
     pronostico_en_cache,
 )
@@ -33,45 +47,51 @@ from tools.weather import (
 init_langsmith()
 
 CHECKSUM_CORPUS = (RAIZ / "data/internal/.checksum_paquetes").read_text().strip()
+N_PAQUETES = len(list((RAIZ / "data/internal/paquetes").glob("PAQ-*.json")))
 if not verificar_corpus(RAIZ / "data/internal/paquetes", CHECKSUM_CORPUS):
-    st.error("Corpus modificado: la demo se detiene por integridad (OWASP LLM04).")
+    st.error("Corpus modificado: la demo se detiene por integridad (OWASP LLM05).")
     st.stop()
-LIMITADOR = Limitador()
+@st.cache_resource
+def _limitador() -> Limitador:
+    return Limitador()
+
+
+LIMITADOR = _limitador()
 
 st.set_page_config(
     page_title="Mesa de Viaje · Itinerarios",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 CASO_BALLENAS = {
     "consulta": "observacion de ballenas en el corcovado con guia biologo",
     "fecha": "2027-01-09",
-    "cliente": "Ana",
+    "cliente": "",
     "sesion": "demo-ep2",
 }
 CASO_KAYAK = {
     "consulta": "kayak suave para principiantes en Chiloe",
     "fecha": "2026-12-08",
-    "cliente": "Ana",
+    "cliente": "",
     "sesion": "demo-ep2",
 }
 CASO_ALERCE = {
     "consulta": "trekking en el parque Alerce Andino cerca de Puerto Montt",
     "fecha": "2026-11-03",
-    "cliente": "Ana",
+    "cliente": "",
     "sesion": "demo-ep2",
 }
 CASO_TORRES = {
     "consulta": "trekking exigente en Torres del Paine, quiero hacer la base torres",
     "fecha": "2026-11-05",
-    "cliente": "Ana",
+    "cliente": "",
     "sesion": "demo-ep2",
 }
 CASO_VINA = {
     "consulta": "kayak viña del mar diciembre",
     "fecha": "2026-12-15",
-    "cliente": "Ana",
+    "cliente": "",
     "sesion": "demo-ep2",
 }
 
@@ -107,6 +127,19 @@ def _cargar_paquete(paquete_id: str | None) -> dict | None:
         return None
 
 
+def _requiere_aceptacion(pid_original: str | None, pid_nuevo: str, catalogo: dict) -> bool:
+    """Una alternativa distinta en atributos del servicio no se adopta sola."""
+    if not pid_original or pid_original == pid_nuevo:
+        return False
+    original, alternativa = catalogo.get(pid_original), catalogo.get(pid_nuevo)
+    if not original or not alternativa:
+        return True
+    return any(
+        original.get(clave) != alternativa.get(clave)
+        for clave in ("region", "tipo_actividad", "dificultad", "precio_clp")
+    )
+
+
 def _clp(valor) -> str:
     try:
         return "$" + f"{int(valor):,}".replace(",", ".")
@@ -118,6 +151,25 @@ def _clp(valor) -> str:
 # se compara por substring contra el campo "lugar" de cada dia).
 # Orden importa: las claves mas especificas van antes.
 _COORDENADAS = [
+    ("laguna cerro castillo", -46.067, -72.200),
+    ("refugio paine grande", -51.073, -73.095),
+    ("cueva del milodon", -51.566, -72.619),
+    ("fiordo ultima esperanza", -51.700, -72.600),
+    ("dientes de navarino", -54.983, -67.667),
+    ("laguna san rafael", -46.650, -73.850),
+    ("lago todos los santos", -41.083, -72.250),
+    ("nahuelbuta", -37.817, -73.013),
+    ("puerto williams", -54.933, -67.617),
+    ("puerto aysen", -45.400, -72.683),
+    ("cerro castillo", -46.061, -72.191),
+    ("coyhaique", -45.575, -72.067),
+    ("puerto varas", -41.319, -72.985),
+    ("petrohue", -41.139, -72.403),
+    ("corral", -39.889, -73.431),
+    ("isla mancera", -39.890, -73.394),
+    ("lago ranco", -40.321, -72.480),
+    # Referencia insular, no punto de embarque: es.wikipedia.org/wiki/Isla_Huapi
+    ("isla huapi", -40.222, -72.378),
     ("punihuil", -41.878, -73.928),
     ("volcan villarrica", -39.420, -71.930),
     ("parque alerce andino", -41.474, -72.658),
@@ -176,18 +228,21 @@ def _contar_lineas(ruta: str | Path) -> int:
         return 0
 
 
-def _leer_trace(ruta: str | Path, desde: int = 0) -> list[dict]:
+def _leer_trace(ruta: str | Path, desde: int = 0, *, trace_id: str | None = None) -> list[dict]:
     try:
         lineas = Path(ruta).read_text(encoding="utf-8").splitlines()
     except Exception:
         return []
     eventos = []
-    for linea in lineas[desde:]:
+    for linea in lineas:
         try:
-            eventos.append(json.loads(linea))
+            evento = json.loads(linea)
         except Exception:
             continue
-    return eventos
+        if trace_id and evento.get("trace_id") != trace_id:
+            continue
+        eventos.append(evento)
+    return eventos[desde:]
 
 
 def _memoria(sesion: str) -> list[dict]:
@@ -232,6 +287,9 @@ def _paquete_html(resultado: dict | None) -> str:
             "<p>La consulta no se parece a los paquetes de la agencia. "
             "El agente no fuerza un itinerario ni quema herramientas.</p></div>"
         )
+
+    if resultado.get("detalle") == "saludo":
+        return _empty("¡Hola!", resultado.get("texto", ""))
 
     paquete = _cargar_paquete(resultado.get("paquete_id"))
     if not paquete:
@@ -343,10 +401,16 @@ def _paquete_html(resultado: dict | None) -> str:
                 '<div class="conflict"><div class="conflict-head">CONFLICTO ABIERTO</div>'
                 f"<p>{_e(detalle)}</p></div>"
             )
-    else:
+    elif resultado.get("estado_verificacion", "pendiente") == "verificado":
         conflicto_html = (
             '<div class="ok-line"><span class="dot ok"></span>'
             "Sin conflictos en las fuentes consultadas para esta fecha.</div>"
+        )
+    else:
+        conflicto_html = (
+            '<div class="conflict"><div class="conflict-head">VERIFICACIÓN PENDIENTE</div>'
+            "<p>Faltan datos para validar todas las condiciones. Esta propuesta no es una "
+            "reserva confirmada ni una garantía de seguridad.</p></div>"
         )
 
     return (
@@ -451,9 +515,20 @@ def _dashboard_html(resultado: dict | None, trace: list[dict]) -> str:
                 "Métricas de la corrida, duración por fase y resumen acumulado.",
             ),
         )
-    mediciones = leer_metricas()
-    actual = mediciones[-1] if mediciones else {}
-    historico = resumen(mediciones)
+    detalle = leer_metricas_detallado()
+    modo = "determinista" if resultado.get("modo_ejecucion") == "falso" else resultado.get("modo_ejecucion")
+    sesion = resultado.get("thread_id") or "todas"
+    traza = resultado.get("trace_id") or "actual"
+    filtradas = filtrar_mediciones(
+        detalle["registros"],
+        modo=modo,
+        operacion="planificar",
+        trace_id=resultado.get("trace_id") or None,
+        sesion_id=resultado.get("thread_id") or None,
+    )
+    seleccionadas = filtradas["seleccionadas"]
+    actual = seleccionadas[-1] if seleccionadas else {}
+    historico = resumen(seleccionadas)
     fases = fases_desde_trace(trace)
     max_ms = max((f["latencia_ms"] for f in fases), default=0) or 1
     filas = "".join(
@@ -464,21 +539,45 @@ def _dashboard_html(resultado: dict | None, trace: list[dict]) -> str:
         f'{max(2, 100 * f["latencia_ms"] / max_ms):.0f}%"></span></div>'
         for f in fases
     )
+    n = historico.get("n", 0)
     cuerpo = (
+        '<div class="kv"><span>Filtros:</span><b class="mono">'
+        f'{_e(modo or "todos")} · planificar · sesión {_e(sesion or "todas")} · traza {_e(traza or "actual")}'
+        '</b></div>'
+        f'<div class="kv"><span>Corridas (n)</span><b class="mono">{n}</b></div>'
         f'<div class="kv"><span>Latencia total</span><b class="mono">{actual.get("latencia_ms", 0):.0f} ms</b></div>'
-        f'<div class="kv"><span>Memoria pico</span><b class="mono">{actual.get("memoria_pico_kb", 0):.0f} KB</b></div>'
-        f'<div class="kv"><span>Error</span><b class="mono">{_e(actual.get("error") or "ninguno")}</b></div>'
-        f'<div class="kv"><span>p50 / p95 ({historico.get("n", 0)} corridas)</span>'
-        f'<b class="mono">{historico.get("latencia_p50_ms", 0):.0f} / {historico.get("latencia_p95_ms", 0):.0f} ms</b></div>'
-        f'<div class="kv"><span>Tasa de error</span><b class="mono">{historico.get("tasa_error", 0) * 100:.0f}%</b></div>'
-        '<div class="sec-label">DURACIÓN POR FASE</div>'
-        + ('<div class="trace">' + filas + "</div>" if filas else '<p class="minor">Sin fases registradas.</p>')
+        + (
+            f'<div class="kv"><span>p50 / p95 ({n} corridas, ms)</span>'
+            f'<b class="mono">{historico.get("latencia_p50_ms", 0):.0f} / {historico.get("latencia_p95_ms", 0):.0f}</b></div>'
+            if n else '<div class="kv"><span>p50 / p95</span><b class="mono">N/D</b></div>'
+        )
+        + (
+            f'<div class="kv"><span>Errores técnicos / degradaciones</span>'
+            f'<b class="mono">{historico.get("errores_tecnicos", 0)} / {historico.get("degradaciones", 0)}</b></div>'
+            if n else '<div class="kv"><span>Errores técnicos / degradaciones</span><b class="mono">N/D</b></div>'
+        )
+        + (
+            f'<div class="kv"><span>Tokens entrada / salida (si se conocen)</span>'
+            f'<b class="mono">{historico.get("tokens_entrada", 0)} / {historico.get("tokens_salida", 0)}</b></div>'
+            if n else ""
+        )
+        + (
+            f'<div class="kv"><span>pico Python ({n} corridas, KB)</span>'
+            f'<b class="mono">{historico.get("memoria_pico_kb", 0):.0f}</b></div>'
+            if n else '<div class="kv"><span>pico Python</span><b class="mono">N/D</b></div>'
+        )
+        + (
+            f'<div class="kv"><span>Legado / registros ignorados</span>'
+            f'<b class="mono">{len(filtradas["legado"])} / {len(filtradas["ignoradas"]) + len(detalle["ignoradas"])}</b></div>'
+        )
+        + '<div class="sec-label">DURACIÓN POR FASE (ms)</div>'
+        + ('<div class="trace">' + filas + "</div>" if filas else '<p class="minor">Sin fases medidas (N/D): no se inventan tiempos a partir de marcas antiguas.</p>')
     )
     return _panel("Observabilidad", "latencia · errores · memoria", cuerpo)
 
 
 def _header_html(resultado: dict | None, fake: bool) -> str:
-    estado = "PROPUESTA LISTA" if resultado else "SIN PREPARAR"
+    estado = "PROPUESTA LISTA" if resultado and resultado.get("paquete_id") else ("REVISAR PROPUESTA" if resultado else "SIN PREPARAR")
     modo = "DETERMINISTA · SIN GROQ" if fake else "GROQ REAL"
     modo_clase = "mode-fake" if fake else "mode-real"
     return (
@@ -489,25 +588,71 @@ def _header_html(resultado: dict | None, fake: bool) -> str:
         f'<div class="top-meta"><span class="dot"></span><span>{_e(estado)}</span>'
         f'<span class="sep"></span><span class="mode {modo_clase}">{_e(modo)}</span></div>'
         "</div>"
-        '<div class="intro"><p class="intro-copy">Un pedido entra como conversación; '
-        "sale como un itinerario verificable, con la memoria de la sesión y una reserva "
-        "trazable.</p>"
-        f'<div class="intro-meta"><span>RAG · {len(list((RAIZ / "data" / "internal" / "paquetes").glob("*.json")))} paquetes</span>'
-        "<span>tools · clima / sendero / guía</span>"
-        "<span>memoria · corto + largo plazo</span></div></div>"
     )
 
 
-def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) -> None:
+def firma_contexto(*, origen, sesion_id, modo_ejecucion, consulta, paquete_id, fecha) -> tuple:
+    return (
+        origen, (sesion_id or "").strip(), modo_ejecucion, (consulta or "").strip(),
+        (paquete_id or "").strip(), (fecha or "").strip(),
+    )
+
+
+def firma_preparacion(resultado: dict) -> tuple:
+    contexto = resultado.get("contexto_preparacion") or {}
+    return firma_contexto(
+        origen=resultado.get("origen"), sesion_id=resultado.get("thread_id"),
+        modo_ejecucion=resultado.get("modo_ejecucion"), consulta=contexto.get("consulta"),
+        paquete_id=contexto.get("seleccion") or resultado.get("paquete_id"),
+        fecha=contexto.get("fecha") or resultado.get("fecha"),
+    )
+
+
+def preparacion_vigente(resultado: dict, *, origen, sesion_id, modo_ejecucion, consulta, paquete_id, fecha, destinatario=None) -> bool:
+    if not resultado or not resultado.get("paquete_id"):
+        return False
+    if firma_preparacion(resultado) != firma_contexto(
+        origen=origen, sesion_id=sesion_id, modo_ejecucion=modo_ejecucion,
+        consulta=consulta, paquete_id=paquete_id, fecha=fecha,
+    ):
+        return False
+    guardado = resultado.get("destinatario")
+    return guardado is None or destinatario is None or guardado == (destinatario or "").strip()
+
+
+def invalidar_preparacion(origen: str) -> None:
+    if (st.session_state.get("resultado") or {}).get("origen") != origen:
+        return
+    for clave in ("resultado", "trace", "reserva", "reserva_error", "consulta_resultado", "correo_previsualizado"):
+        st.session_state.pop(clave, None)
+
+
+def _cambiar_caso(caso: dict, clave: str, etiqueta: str) -> None:
+    st.session_state.update(caso)
+    st.session_state["caso_activo"] = {
+        "clave": clave, "etiqueta": etiqueta, "consulta": caso["consulta"],
+    }
+    invalidar_preparacion("caso")
+    invalidar_preparacion("chat")
+    for clave_limpia in ("chat_borrador", "chat_revision", "chat_alternativa_pendiente"):
+        st.session_state.pop(clave_limpia, None)
+    st.session_state["drawer"] = None
+
+
+def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool, paquete_id_elegido: str | None = None) -> bool:
     if not consulta.strip():
         st.error("Escribe un pedido antes de preparar el itinerario.")
         return
     if not LIMITADOR.permitir(f"{sesion or 'anon'}:planificar"):
-        st.error("Limite de solicitudes alcanzado. Espera un minuto (OWASP LLM10).")
+        st.error("Limite de solicitudes alcanzado. Espera un minuto (OWASP LLM06).")
         return
     if not fake and not os.getenv("GROQ_API_KEY"):
         st.error("Falta GROQ_API_KEY en .env. Activa el modo determinista o configura la clave.")
         return
+    # Un intento nuevo sustituye al anterior: si falla, no queda una propuesta
+    # vieja que se pueda reservar como si correspondiera a este pedido.
+    for clave in ("resultado", "trace", "reserva", "consulta_resultado", "reserva_error"):
+        st.session_state.pop(clave, None)
     archivo_trace = RAIZ / "logs" / "trace.jsonl"
     previas = _contar_lineas(archivo_trace)
     llm = ClienteFalso() if fake else ClienteLangChain()
@@ -515,16 +660,19 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
         llm=llm,
         trazador=Trazador(),
         proveedor_clima=pronostico_determinista if fake else pronostico_en_cache,
+        memoria=MemoriaAgente(),
     )
     live = st.empty()
     estado = []
     try:
         with st.spinner("Recuperando paquetes, verificando senderos, clima y guía..."):
-            respuesta = agente.planificar(
-                consulta.strip(),
+            respuesta = ejecutar_turno(
+                agente, consulta.strip(),
                 fecha=fecha.strip() or None,
                 sesion_id=sesion.strip() or None,
+                modo="plan",
                 on_chunk=lambda t: (estado.append(t), live.markdown("".join(estado) + "▌")),
+                paquete_id_elegido=paquete_id_elegido,
             )
     except ValueError as exc:
         st.error(f"Revisa la fecha: {exc}")
@@ -535,6 +683,8 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
     live.empty()
 
     st.session_state["resultado"] = {
+        "fecha": fecha.strip(),
+        "solicitud_chat": {"paquete_id": paquete_id_elegido, "fecha": fecha.strip()} if paquete_id_elegido else None,
         "paquete_id": respuesta.paquete_id,
         "original_id": respuesta.paquete_original_id,
         "texto": respuesta.texto,
@@ -544,20 +694,30 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) 
         "replanificado": respuesta.replanificado,
         "modelo": "ClienteFalso (sin Groq)" if fake else getattr(llm, "modelo", type(llm).__name__),
         "trace": respuesta.archivo_trace,
+        "trace_id": getattr(respuesta, "trace_id", ""),
         "modo": respuesta.modo,
+        "origen": "chat" if paquete_id_elegido else "caso",
+        "contexto_preparacion": {
+            "consulta": consulta.strip(), "seleccion": paquete_id_elegido, "fecha": fecha.strip(),
+        },
+        "modo_ejecucion": "falso" if fake else "groq",
+        "thread_id": sesion.strip(),
+        "destinatario": cliente.strip() or "sin-nombre",
     }
-    st.session_state["trace"] = _leer_trace(respuesta.archivo_trace, previas)
+    st.session_state["trace"] = _leer_trace(
+        respuesta.archivo_trace, trace_id=getattr(respuesta, "trace_id", "")
+    )
     st.session_state["reserva"] = None
     st.session_state.pop("consulta_resultado", None)
-    st.rerun()
+    return True
 
 
-def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) -> None:
+def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool, historial: list | None = None, revisacion: dict | None = None) -> dict | None:
     if not consulta.strip():
         st.error("Escribe una consulta antes de preguntar.")
         return
     if not LIMITADOR.permitir(f"{sesion or 'anon'}:consultar"):
-        st.error("Limite de solicitudes alcanzado. Espera un minuto (OWASP LLM10).")
+        st.error("Limite de solicitudes alcanzado. Espera un minuto (OWASP LLM06).")
         return
     if not fake and not os.getenv("GROQ_API_KEY"):
         st.error("Falta GROQ_API_KEY en .env. Activa el modo determinista o configura la clave.")
@@ -569,34 +729,46 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool)
         llm=llm,
         trazador=Trazador(),
         proveedor_clima=pronostico_determinista if fake else pronostico_en_cache,
+        memoria=MemoriaAgente(),
     )
     live = st.empty()
     estado = []
     try:
         with st.spinner("Consultando paquetes, memoria y fuentes internas..."):
-            respuesta = agente.planificar(
-                consulta.strip(),
-                fecha=fecha.strip() or None,
-                sesion_id=sesion.strip() or None,
-                modo="consulta",
-                on_chunk=lambda t: (estado.append(t), live.markdown("".join(estado) + "▌")),
-            )
+            on_chunk = lambda t: (estado.append(t), live.markdown("".join(estado) + "▌"))
+            if historial is not None:
+                respuesta = ejecutar_turno(
+                    agente, consulta.strip(), sesion_id=sesion.strip() or None,
+                    modo="chat", on_chunk=on_chunk, historial=historial,
+                    borrador=st.session_state.get("chat_borrador"), revisacion=revisacion,
+                )
+            else:
+                respuesta = ejecutar_turno(
+                    agente, consulta.strip(),
+                    fecha=fecha.strip() or None,
+                    sesion_id=sesion.strip() or None,
+                    modo="consulta", on_chunk=on_chunk,
+                )
     except ValueError as exc:
-        st.error(f"Revisa la fecha: {exc}")
+        st.error(str(exc) if historial is not None else f"Revisa la fecha: {exc}")
         return
     except Exception as exc:
         st.error(f"No se pudo responder la consulta: {exc}")
         return
     live.empty()
 
-    st.session_state["consulta_resultado"] = {
+    consulta_resultado = {
         "texto": respuesta.texto,
+        "borrador": respuesta.borrador,
         "fuera_de_dominio": respuesta.detalle_conflicto == "fuera_de_dominio",
+        "saludo": respuesta.detalle_conflicto == "saludo",
+        "revision": respuesta.detalle_conflicto == "revision_no_disponible",
         "fuentes": respuesta.fuentes_citadas,
         "modelo": "ClienteFalso (sin Groq)" if fake else getattr(llm, "modelo", type(llm).__name__),
-        "trace": _leer_trace(respuesta.archivo_trace, previas),
+        "trace": _leer_trace(respuesta.archivo_trace, trace_id=getattr(respuesta, "trace_id", "")),
     }
-    st.rerun()
+    st.session_state["consulta_resultado"] = consulta_resultado
+    return consulta_resultado
 
 
 def _voucher_texto(resultado: dict | None, reserva: dict) -> str:
@@ -604,14 +776,14 @@ def _voucher_texto(resultado: dict | None, reserva: dict) -> str:
     paquete = _cargar_paquete(r.get("paquete_id")) or {}
     guia = GUIAS.get(paquete.get("guia_asignado"), {})
     lineas = [
-        "MESA DE VIAJE · VOUCHER DE RESERVA",
+        "MESA DE VIAJE · COMPROBANTE DE SOLICITUD",
         f"Código: {Path(reserva['ruta']).stem}",
         f"Paquete: {r.get('paquete_id', '—')}",
         f"Nombre: {r.get('paquete_nombre', '—')}",
         f"Cliente: {r.get('cliente', '—')}",
         f"Fecha: {r.get('fecha', '—')}",
         f"Región: {paquete.get('region', '—')}",
-        f"Guía: {guia.get('nombre', paquete.get('guia_asignado', '—'))}",
+        f"Guía previsto en el catálogo (sin asignación): {guia.get('nombre', paquete.get('guia_asignado', '—'))}",
         f"Precio: {_clp(paquete.get('precio_clp'))}",
         "Itinerario:",
     ]
@@ -627,39 +799,120 @@ def _voucher_texto(resultado: dict | None, reserva: dict) -> str:
     return "\n".join(lineas) + "\n"
 
 
-def _reservar(resultado: dict | None, fecha: str, cliente: str, correo: str, fake: bool) -> None:
-    # Guard #2 (bug 1 del subagente): bloquea doble clic mientras SMTP+JSON corren
-    if st.session_state.get("reservando"):
-        return
-    st.session_state["reservando"] = True
+def _reservar(resultado: dict | None, fecha: str, cliente: str, correo: str, fake: bool, *, origen=None, sesion_id=None, modo_ejecucion=None, consulta=None, paquete_id=None, fecha_contexto=None, destinatario=None) -> None:
     if not resultado or not resultado.get("paquete_id"):
         st.error("No hay un paquete final para reservar.")
         return
+    validacion = dict(
+        origen=resultado.get("origen") if origen is None else origen,
+        sesion_id=resultado.get("thread_id", "") if sesion_id is None else sesion_id,
+        modo_ejecucion=("falso" if fake else "groq") if modo_ejecucion is None else modo_ejecucion,
+        consulta=(resultado.get("contexto_preparacion") or {}).get("consulta", "") if consulta is None else consulta,
+        paquete_id=resultado.get("paquete_id") if paquete_id is None else paquete_id,
+        fecha=resultado.get("fecha", "") if fecha_contexto is None else fecha_contexto,
+        destinatario=(cliente.strip() or "sin-nombre") if destinatario is None else destinatario,
+    )
+    if "contexto_preparacion" in resultado and not preparacion_vigente(resultado, **validacion):
+        etiquetas = ("origen", "sesión", "modo", "pedido", "paquete", "fecha")
+        actual = firma_contexto(**{k: validacion[k] for k in (
+            "origen", "sesion_id", "modo_ejecucion", "consulta", "paquete_id", "fecha",
+        )})
+        cambiados = [
+            nombre for nombre, antes, despues in zip(etiquetas, firma_preparacion(resultado), actual)
+            if antes != despues
+        ]
+        guardado = resultado.get("destinatario")
+        if guardado is not None and validacion["destinatario"] is not None and guardado != validacion["destinatario"].strip():
+            cambiados.append("destinatario")
+        detalle = f" Cambió: {', '.join(cambiados)}." if cambiados else ""
+        st.error(
+            "Esta preparación ya no corresponde al pedido, la sesión o el modo actuales."
+            + detalle + " Vuelve a Verificar condiciones."
+        )
+        return
+    fecha = resultado.get("fecha", fecha)
     if not fecha.strip():
         st.error("La reserva necesita una fecha ISO (YYYY-MM-DD).")
         return
+    # Bloquea doble clic mientras JSON y SMTP corren; se activa solo tras validar.
+    if st.session_state.get("reservando"):
+        return
+    st.session_state["reservando"] = True
+    ruta_traza = resultado.get("trace")
+    trazador = Trazador(ruta_traza) if ruta_traza else None
+    if trazador:
+        trazador.nueva_peticion(
+            trace_id=resultado.get("trace_id") or None,
+            thread_id=sesion_id or resultado.get("thread_id"),
+            operacion="reservar",
+            modo=modo_ejecucion or ("falso" if fake else "groq"),
+        )
     from tools.correo import enviar_correo
     from tools.reserva import crear_reserva
 
-    from agent.corresponsal import redactar_correo
-
     try:
-        salida = crear_reserva(resultado["paquete_id"], fecha.strip(), cliente.strip() or "sin-nombre")
-    except ValueError as exc:
-        st.error(f"Reserva no registrada: {exc}")
-        return
-    salida["correo"] = None
-    if correo.strip():
-        llm = ClienteFalso() if fake else ClienteLangChain(usar_modelo_rapido=True)
-        borrador = redactar_correo(salida["reserva"], llm)
-        salida["correo"] = (
-            {"ok": False, "detalle": "modo determinista: correo no enviado (sin red)"}
-            if fake
-            else enviar_correo(correo.strip(), borrador["asunto"], borrador["cuerpo"])
-        )
-    st.session_state["reserva"] = salida
-    st.session_state["reservando"] = False
-    st.rerun()
+        try:
+            with (trazador.span("crear_solicitud", resultado="creada") if trazador else nullcontext()) as medicion_crear:
+                salida = crear_reserva(resultado["paquete_id"], fecha.strip(), cliente.strip() or "sin-nombre")
+                if salida.get("duplicado") and medicion_crear is not None:
+                    medicion_crear["resultado"] = "duplicado"
+        except Exception as exc:
+            mensaje = f"Reserva no registrada: {exc}"
+            st.session_state["reserva_error"] = mensaje
+            st.error(mensaje)
+            return
+        if salida.get("duplicado"):
+            with (trazador.span("enviar_correo", resultado="omitido_duplicado") if trazador else nullcontext()):
+                pass
+            salida["correo"] = {
+                "ok": False,
+                "detalle": "solicitud ya existente: correo no reenviado (puede haberse enviado antes)",
+            }
+        elif correo.strip():
+            firma_actual = (
+                resultado.get("paquete_id"), fecha, cliente.strip().casefold(),
+                correo.strip().casefold(), "falso" if fake else "groq",
+                resultado.get("trace_id", ""),
+            )
+            guardado = st.session_state.get("correo_previsualizado")
+            if guardado and guardado.get("firma") == firma_actual:
+                # Se envía exactamente el objeto mostrado en la vista previa.
+                borrador = {"asunto": guardado["asunto"], "cuerpo": guardado["cuerpo"]}
+            else:
+                # Sin vista previa vigente no se envía: el borrador nunca fue consentido.
+                st.session_state.pop("correo_previsualizado", None)
+                aviso = (
+                    "Solicitud registrada sin correo: no había una vista previa vigente. "
+                    "No se enviará ningún mensaje automáticamente."
+                )
+                salida["correo"] = {"ok": False, "detalle": aviso}
+                st.info(aviso)
+                borrador = None
+            if borrador is not None:
+                with (trazador.span("enviar_correo", resultado="enviado" if not fake else "omitido_determinista") if trazador else nullcontext()) as medicion_envio:
+                    try:
+                        salida["correo"] = (
+                            {"ok": False, "detalle": "modo determinista: correo no enviado (sin red)"}
+                            if fake
+                            else enviar_correo(correo.strip(), borrador["asunto"], borrador["cuerpo"])
+                        )
+                    except Exception as exc:
+                        if medicion_envio is not None:
+                            medicion_envio["resultado"] = "fallo"
+                            medicion_envio["error_tecnico"] = type(exc).__name__
+                        # La escritura ya ocurrió: conservar el identificador y avisar.
+                        salida["correo"] = {"ok": False, "detalle": f"correo no enviado: {exc}"}
+                        st.error(f"Solicitud registrada, pero el correo no partió: {exc}")
+        else:
+            with (trazador.span("enviar_correo", resultado="omitido_sin_destino") if trazador else nullcontext()):
+                pass
+            salida["correo"] = None
+        st.session_state["reserva"] = salida
+        st.session_state.pop("reserva_error", None)
+        st.session_state["drawer"] = None
+        st.rerun()
+    finally:
+        st.session_state["reservando"] = False
 
 
 CSS = r"""
@@ -687,7 +940,7 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {
   color: var(--ink);
 }
 [data-testid="stHeader"] { background: transparent; }
-[data-testid="stToolbar"], [data-testid="stAppDeployButton"], [data-testid="stDecoration"] { display: none !important; }
+[data-testid="stAppDeployButton"], [data-testid="stDecoration"], [data-testid="stStatusWidget"], [data-testid="stToolbarActions"] { display: none !important; }
 #MainMenu, footer { visibility: hidden; }
 .block-container { max-width: 1540px; padding: 1rem 1.6rem 2.5rem; }
 * { box-sizing: border-box; }
@@ -712,10 +965,6 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 .mode-fake { color: var(--ochre); border-color: rgba(138,90,31,0.45); background: #f1e4cf; }
 .dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--terra); display: inline-block; }
 .dot.ok { background: var(--ok); }
-.intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.2rem; padding: 1rem 0 1.1rem; border-bottom: 1px solid var(--line); margin-bottom: 0.9rem; }
-.intro-copy { max-width: 68ch; margin: 0; color: var(--ink); font-size: 0.94rem; line-height: 1.55; }
-.intro-meta { display: flex; flex-wrap: wrap; gap: 0.35rem; justify-content: flex-end; }
-.intro-meta span { padding: 0.18rem 0.4rem; border: 1px solid var(--line); color: var(--muted); font: 0.6rem/1.4 var(--mono); white-space: nowrap; }
 .panel { border: 1px solid var(--line); background: var(--panel); margin-bottom: 0.8rem; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--line); background: var(--panel-2); }
 .panel-head h2 { margin: 0; color: var(--forest); font: 600 0.66rem/1.3 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
@@ -816,26 +1065,19 @@ div[data-baseweb="textarea"] textarea { font-size: 0.78rem; line-height: 1.5; }
 @media (max-width: 900px) {
   .block-container { padding: 0.8rem 0.9rem 2rem; }
   .topbar { align-items: flex-start; flex-direction: column; }
-  .intro { align-items: flex-start; flex-direction: column; }
-  .intro-meta { justify-content: flex-start; }
   .package-head { grid-template-columns: 1fr; }
   .pkg-price { text-align: left; }
   .trace-row { grid-template-columns: 1.7rem 5.8rem minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
-  .intro-meta span { white-space: normal; }
   .package-head h2 { font-size: 1.3rem; }
   .route-line { align-items: flex-start; }
 }
 
-/* Lote 1: el detalle técnico vive en el sidebar y el trabajo ocurre en un panel lateral. */
+/* Los controles de demostración no forman parte del recorrido principal. */
 section[data-testid="stSidebar"] { background: #EDE8DE; border-right: 1px solid #D8D0C2; }
 section[data-testid="stSidebar"] .side-brand { font-family: Fraunces, Georgia, serif; font-size: 1.45rem; color: var(--ink); margin: 0 0 .2rem; }
 section[data-testid="stSidebar"] .side-note { font-size: .78rem; color: #5C5348; margin: 0 0 1.2rem; }
-.stage-empty { border: 1px solid #D8D0C2; padding: 3rem 2rem; background: #FBF9F4; }
-.stage-empty h1 { font-family: Fraunces, Georgia, serif; font-size: clamp(1.8rem, 4vw, 2.9rem); font-weight: 500; line-height: 1.08; color: var(--ink); margin: 0 0 .8rem; }
-.stage-empty p { color: #4E463D; max-width: 52ch; line-height: 1.55; }
-.drawer-actions { margin: .7rem 0 1.4rem; }
 div[data-testid="stDialog"] {
   left: auto !important; right: 0 !important; top: 0 !important; bottom: 0 !important;
   width: min(540px, 94vw) !important; max-width: none !important; height: 100vh !important;
@@ -856,6 +1098,14 @@ st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
 
 for clave, valor in CASO_BALLENAS.items():
     st.session_state.setdefault(clave, valor)
+st.session_state.setdefault(
+    "caso_activo",
+    {
+        "clave": "ballenas",
+        "etiqueta": "Ballenas · Corcovado",
+        "consulta": CASO_BALLENAS["consulta"],
+    },
+)
 
 header_slot = st.empty()
 
@@ -863,81 +1113,118 @@ resultado = st.session_state.get("resultado")
 consulta_resultado = st.session_state.get("consulta_resultado")
 trace = st.session_state.get("trace", [])
 reserva = st.session_state.get("reserva")
-drawer = st.session_state.get("drawer")
 
 CASOS_UI = [
     ("ballenas", "Ballenas · Corcovado", CASO_BALLENAS, "Observación de fauna en Los Lagos."),
     ("kayak", "Kayak · Chiloé", CASO_KAYAK, "Kayak suave para principiantes."),
-    ("alerce", "Alerce · Pto. Montt", CASO_ALERCE, "Sendero en precaución y clima real si la fecha está en rango."),
-    ("torres", "Torres · Base Torres", CASO_TORRES, "Sendero cerrado: el agente replanifica y muestra el diff."),
-    ("vina", "Viña · Rechazo", CASO_VINA, "Fuera de cobertura: veto del top-1 del RAG."),
+    ("alerce", "Alerce · Pto. Montt", CASO_ALERCE, "Sendero en precaución y comprobación del pronóstico."),
+    ("torres", "Torres · Base Torres", CASO_TORRES, "Sendero cerrado: muestra por qué cambia la propuesta."),
+    ("vina", "Viña · Fuera de cobertura", CASO_VINA, "Ejemplo de un destino fuera de la zona del catálogo."),
 ]
 
 with st.sidebar:
     st.markdown('<p class="side-brand">Mesa de Viaje</p>', unsafe_allow_html=True)
     st.markdown('<p class="side-note">Agencia boutique · sur de Chile</p>', unsafe_allow_html=True)
-    st.markdown("**Casos de demostración**")
-    for clave_caso, etiqueta, caso, ayuda in CASOS_UI:
-        if st.button(etiqueta, key=f"caso_{clave_caso}", help=ayuda, use_container_width=True):
-            st.session_state.update(caso)
-            for clave_limpia in ("resultado", "trace", "reserva", "consulta_resultado"):
-                st.session_state.pop(clave_limpia, None)
-            st.rerun()
-    st.divider()
-    fecha = st.text_input("Fecha del viaje (ISO)", key="fecha")
-    cliente = st.text_input("Cliente", key="cliente")
-    sesion = st.text_input("Sesión", key="sesion")
-    fake = st.toggle(
-        "Modo determinista",
-        value=True,
-        key="fake",
-        help="Por defecto, sin red ni cuota. Activa Groq solo en la demo controlada.",
-    )
-    with st.expander("Detalle técnico"):
-        st.caption("RAG · 16 paquetes · ChromaDB · LangGraph")
-        st.caption("Clima Open-Meteo real cuando la fecha está en rango.")
-        st.caption(f"Backend: {'determinista' if fake else 'Groq · gpt-oss-120b'}")
+    with st.expander("Casos de demostración"):
+        for clave_caso, etiqueta, caso, ayuda in CASOS_UI:
+            st.button(
+                etiqueta,
+                key=f"caso_{clave_caso}",
+                help=ayuda,
+                use_container_width=True,
+                on_click=_cambiar_caso,
+                args=(caso, clave_caso, etiqueta),
+            )
+    with st.expander("Herramientas de evaluación"):
+        contexto_actual = ((resultado or {}).get("origen"),)
+        sesion = st.text_input("Sesión", key="sesion", on_change=invalidar_preparacion, args=contexto_actual)
+        fake = st.toggle(
+            "Modo determinista",
+            value=True,
+            key="fake",
+            help="No llama a Groq ni consulta clima real. Desactívalo solo para una prueba controlada.",
+            on_change=invalidar_preparacion,
+            args=contexto_actual,
+        )
+        ver_metricas = st.button("Ver métricas y trazas", use_container_width=True)
+        comparar_clima = st.button("Consultar pronóstico regional", use_container_width=True)
+        consultar_sin_verificar = st.button("Consultar sin preparar itinerario", use_container_width=True)
+        st.caption(f"RAG · {N_PAQUETES} paquetes · ChromaDB · LangGraph")
 
 header_slot.markdown(_header_html(resultado, fake), unsafe_allow_html=True)
 
-acciones = st.columns([1.35, 1, 1, 1], gap="small")
-if acciones[0].button("Preparar itinerario", type="primary", use_container_width=True):
-    st.session_state["drawer"] = "planificar"
-    st.rerun()
-if acciones[1].button("Lectura", use_container_width=True):
-    st.session_state["drawer"] = "lectura"
-    st.rerun()
-if acciones[2].button("Pulso", use_container_width=True):
-    st.session_state["drawer"] = "pulso"
-    st.rerun()
-if acciones[3].button(
-    "Reservar",
-    use_container_width=True,
-    disabled=not (resultado and resultado.get("paquete_id")),
-):
-    st.session_state["drawer"] = "reservar"
-    st.rerun()
+listo = bool(resultado and resultado.get("paquete_id") and resultado.get("fecha"))
+retomar_chat = bool(st.session_state.get("chat_revision") or st.session_state.get("chat_alternativa_pendiente"))
+st.subheader("Tu itinerario" if listo else "Planifica tu viaje")
+if not listo and not retomar_chat:
+    st.caption("Describe el paseo y elige una fecha. Revisaremos el catálogo, el sendero, el guía y el pronóstico.")
+    st.caption("Si quieres probar otro ejemplo, reabre el panel lateral y elige un caso de demostración.")
+with st.expander("Cambiar el pedido o la fecha") if listo or retomar_chat else nullcontext():
+    consulta = st.text_area(
+        "¿Qué paseo buscas?", key="consulta", height=85,
+        on_change=invalidar_preparacion, args=("caso",),
+    )
+    fecha = st.text_input(
+        "Fecha de inicio (AAAA-MM-DD)", key="fecha",
+        on_change=invalidar_preparacion, args=("caso",),
+    )
+    if not (consulta.strip() and fecha.strip()):
+        st.caption("Completa el paseo y la fecha para verificar las condiciones.")
+    cliente = st.session_state.get("cliente", "")
+    if st.button(
+        "Verificar condiciones",
+        type="secondary" if listo or retomar_chat else "primary",
+        disabled=not (consulta.strip() and fecha.strip()),
+    ) and _ejecutar(consulta, fecha, cliente, sesion, fake):
+        for clave_chat in ("chat_revision", "chat_alternativa_pendiente"):
+            st.session_state.pop(clave_chat, None)
+        st.session_state["drawer"] = None
+        st.rerun()
 
-acciones_extra = st.columns([1, 1], gap="small")
-if acciones_extra[0].button("Chat", use_container_width=True):
+if listo and not reserva:
+    st.caption("Revisa los detalles del itinerario antes de registrar una solicitud. No confirma cupos.")
+    if st.button("Revisar solicitud", type="primary"):
+        st.session_state["drawer"] = "reservar"
+        st.rerun()
+if resultado or consulta_resultado:
+    if st.button("Ver fuentes y comprobaciones"):
+        st.session_state["drawer"] = "lectura"
+        st.rerun()
+if st.button("Retomar opciones del chat" if retomar_chat else "Pedir ayuda para elegir",
+             type="primary" if retomar_chat and not listo else "secondary"):
     st.session_state["drawer"] = "chat"
     st.rerun()
-if acciones_extra[1].button("Tormenta?", use_container_width=True):
+
+if ver_metricas:
+    st.session_state["drawer"] = "pulso"
+    st.rerun()
+if comparar_clima:
     st.session_state["drawer"] = "tormenta"
+    st.rerun()
+if consultar_sin_verificar and _consultar(consulta, fecha, cliente, sesion, fake):
+    st.session_state["drawer"] = "lectura"
     st.rerun()
 
 if resultado and resultado.get("paquete_id"):
+    if resultado.get("fecha"):
+        st.caption(f'Inicio del itinerario: {resultado["fecha"]}')
     st.markdown(_paquete_html(resultado), unsafe_allow_html=True)
     puntos = _puntos_paquete(resultado["paquete_id"])
-    if puntos:
-        with st.expander("Ubicaciones del itinerario"):
-            st.map(pd.DataFrame([{"lat": p["lat"], "lon": p["lon"]} for p in puntos]))
+    with st.expander("Mapa aproximado del itinerario", expanded=True):
+        if puntos:
+            st.map(pd.DataFrame([{"lat": p["lat"], "lon": p["lon"]} for p in puntos]), height=350)
+            st.caption("Ubicaciones de referencia, no una ruta de navegación ni puntos de encuentro confirmados.")
             st.caption(" · ".join(f'D{p["dia"]}: {p["lugar"]}' for p in puntos))
+            itinerario = (_cargar_paquete(resultado["paquete_id"]) or {}).get("itinerario", [])
+            if len(puntos) < len(itinerario):
+                st.caption("Algunas etapas no tienen coordenadas de referencia y no se representan en el mapa.")
+        else:
+            st.info("No hay coordenadas verificadas para representar este paquete. Consulte las etapas del itinerario.")
     if reserva:
         r = reserva["reserva"]
         st.markdown(
             '<div class="ok-line"><span class="dot ok"></span>'
-            f'Reserva registrada: <b class="mono">{_e(r.get("paquete_id"))}</b> · '
+            f'Solicitud registrada: <b class="mono">{_e(r.get("paquete_id"))}</b> · '
             f'{_e(r.get("fecha"))} · {_e(r.get("cliente"))}</div>',
             unsafe_allow_html=True,
         )
@@ -947,13 +1234,13 @@ if resultado and resultado.get("paquete_id"):
             if correo_salida.get("ok"):
                 st.success(f"Confirmación enviada · {correo_salida['detalle']}")
             else:
-                st.warning(f"Reserva registrada, pero el correo no partió: {correo_salida['detalle']}")
+                st.warning(f"Solicitud registrada, pero el correo no partió: {correo_salida['detalle']}")
         voucher = _voucher_texto(resultado, reserva)
         paquete_reserva = _cargar_paquete(r.get("paquete_id")) or {}
         guia_reserva = GUIAS.get(paquete_reserva.get("guia_asignado"), {})
         st.markdown(
             '<div class="voucher">'
-            '<div class="voucher-head"><span>VOUCHER DE RESERVA</span>'
+            '<div class="voucher-head"><span>COMPROBANTE DE SOLICITUD</span>'
             f'<code>{_e(Path(reserva["ruta"]).stem)}</code></div>'
             f'<h3>{_e(r.get("paquete_nombre") or r.get("paquete_id"))}</h3>'
             f'<p><b>{_e(r.get("cliente"))}</b> · {_e(r.get("fecha"))} · '
@@ -963,41 +1250,16 @@ if resultado and resultado.get("paquete_id"):
             unsafe_allow_html=True,
         )
         st.download_button(
-            "Descargar voucher (.txt)",
+            "Descargar comprobante (.txt)",
             data=voucher,
             file_name=f"voucher-{Path(reserva['ruta']).stem}.txt",
             mime="text/plain",
         )
-else:
-    st.markdown(
-        '<div class="stage-empty"><h1>Una ruta que se puede defender.</h1>'
-        "<p>Elegí un caso a la izquierda y prepará un itinerario. Cada recomendación llega con "
-        "sus fuentes, el conflicto que la motivó y la alternativa validada.</p></div>",
-        unsafe_allow_html=True,
-    )
+elif resultado:
+    st.markdown(_paquete_html(resultado), unsafe_allow_html=True)
+    st.markdown(resultado.get("texto", "No se pudo obtener una propuesta viable."))
 
-@st.dialog("Planificar")
-def _dialog_planificar(fecha, cliente, sesion, fake):
-        consulta = st.text_area(
-            "Pedido del cliente",
-            value=st.session_state.get("consulta", ""),
-            height=120,
-        )
-        if st.button("Preparar itinerario", type="primary", use_container_width=True):
-            st.session_state["drawer"] = None
-            _ejecutar(consulta, fecha, cliente, sesion, fake)
-        if st.button(
-            "Consultar",
-            use_container_width=True,
-            help="Responde una duda con RAG y memoria. No arma itinerario ni reserva.",
-        ):
-            st.session_state["drawer"] = None
-            _consultar(consulta, fecha, cliente, sesion, fake)
-        if st.button("Cerrar", use_container_width=True):
-            st.session_state["drawer"] = None
-            st.rerun()
-
-@st.dialog("Lectura del agente")
+@st.dialog("Fuentes y comprobaciones")
 def _dialog_lectura(consulta_resultado, resultado):
         if consulta_resultado:
             if consulta_resultado.get("fuera_de_dominio"):
@@ -1010,7 +1272,7 @@ def _dialog_lectura(consulta_resultado, resultado):
         if resultado:
             st.markdown(resultado.get("texto", "Sin respuesta."))
             st.caption(f"Modelo: {resultado.get('modelo', '—')}")
-        else:
+        elif not consulta_resultado:
             st.markdown(
                 _empty(
                     "La explicación aparece con la propuesta",
@@ -1023,7 +1285,7 @@ def _dialog_lectura(consulta_resultado, resultado):
             st.rerun()
 
 
-@st.dialog("Pulso")
+@st.dialog("Métricas y trazas")
 def _dialog_pulso(resultado, trace, sesion):
         st.markdown(_dashboard_html(resultado, trace), unsafe_allow_html=True)
         st.markdown(_memoria_html(sesion), unsafe_allow_html=True)
@@ -1033,81 +1295,338 @@ def _dialog_pulso(resultado, trace, sesion):
             st.rerun()
 
 
-@st.dialog("Reservar")
-def _dialog_reservar(resultado, fecha, cliente, fake):
-        if not (resultado and resultado.get("paquete_id")):
-            st.warning("Prepará un itinerario antes de registrar una reserva.")
+@st.dialog("Revisar solicitud")
+def _dialog_reservar(resultado, fecha, cliente, fake, sesion=None):
+        fecha_preparada = (resultado or {}).get("fecha") or fecha
+        origen = (resultado or {}).get("origen", "caso")
+        contexto = (resultado or {}).get("contexto_preparacion") or {}
+        if origen == "chat" and contexto:
+            # En el chat el borrador puede ser más antiguo que la propuesta ya
+            # verificada; la firma guardada al preparar es la fuente de verdad.
+            consulta_actual = contexto.get("consulta", "")
+            paquete_actual_id = contexto.get("seleccion") or resultado.get("paquete_id")
+            fecha_contexto = contexto.get("fecha") or fecha_preparada
+        elif origen == "chat":
+            borrador = st.session_state.get("chat_borrador") or {}
+            paquete_actual = _cargar_paquete(borrador.get("paquete_id")) or {}
+            consulta_actual = paquete_actual.get("nombre", "")
+            paquete_actual_id = borrador.get("paquete_id") or (resultado or {}).get("paquete_id")
+            fecha_contexto = borrador.get("fecha") or fecha_preparada
         else:
-            st.caption(
-                f'{resultado["paquete_id"]} · {fecha} · {cliente}'
-            )
-            st.text_input(
-                "Correo del cliente",
+            consulta_actual = st.session_state.get("consulta", "")
+            paquete_actual_id = (resultado or {}).get("paquete_id")
+            fecha_contexto = fecha
+        actual = dict(
+            origen=origen, sesion_id=sesion, modo_ejecucion="falso" if fake else "groq",
+            consulta=consulta_actual, paquete_id=paquete_actual_id,
+            fecha_contexto=fecha_contexto,
+            destinatario=(resultado or {}).get("destinatario") or (cliente or "").strip() or "sin-nombre",
+        )
+        if ((st.session_state.get("reserva") or {}).get("reserva") or {}).get("cliente") not in (None, cliente):
+            st.session_state.pop("reserva", None)
+        if not (resultado and resultado.get("paquete_id")):
+            st.warning("Verifica las condiciones antes de registrar una solicitud.")
+        else:
+            paquete_previa = _cargar_paquete(resultado["paquete_id"]) or {}
+            st.markdown(f'**{paquete_previa.get("nombre") or resultado["paquete_id"]}**')
+            st.caption(f"Inicio: {fecha_preparada}. La solicitud queda pendiente y no confirma cupos.")
+            cliente = st.text_input("Nombre para la solicitud (opcional)", value=cliente)
+            if st.session_state.get("reserva_error"):
+                st.error(st.session_state["reserva_error"])
+            correo = st.text_input(
+                "Correo para el aviso (opcional)",
                 key="correo_cliente",
-                placeholder="<EMAIL>",
-                help="Si lo completás, el Corresponsal redacta la confirmación.",
+                placeholder="nombre@ejemplo.cl",
+                help="Si lo dejas en blanco, solo se guarda la solicitud.",
             )
-            if st.button("Registrar reserva", type="primary", use_container_width=True):
-                st.session_state["drawer"] = None
-                _reservar(resultado, fecha, cliente, st.session_state.get("correo_cliente", ""), fake)
+            firma_previa = (
+                resultado.get("paquete_id"), fecha_preparada,
+                (cliente or "").strip().casefold(),
+                (correo or "").strip().casefold(), "falso" if fake else "groq",
+                (resultado or {}).get("trace_id", ""),
+            )
+            previa = st.session_state.get("correo_previsualizado") or {}
+            correo_pendiente = bool(correo.strip() and previa.get("firma") != firma_previa)
+            if correo_pendiente and st.button("Vista previa del correo", type="primary", use_container_width=True):
+                from agent.corresponsal import redactar_correo
+
+                reserva_previa = {
+                    "paquete_id": resultado["paquete_id"],
+                    "fecha": fecha_preparada,
+                    "cliente": "",
+                    "guia_asignado": paquete_previa.get("guia_asignado", ""),
+                    "region": paquete_previa.get("region", ""),
+                }
+                llm_previa = ClienteFalso() if fake else ClienteLangChain(usar_modelo_rapido=True)
+                borrador_previa = redactar_correo(reserva_previa, llm_previa)
+                previa = st.session_state["correo_previsualizado"] = {
+                    "firma": firma_previa,
+                    "asunto": borrador_previa["asunto"],
+                    "cuerpo": borrador_previa["cuerpo"],
+                    "destino": (correo or "").strip(),
+                }
+                st.rerun()
+            if correo.strip() and previa.get("firma") == firma_previa:
+                st.caption("Asunto: " + previa["asunto"])
+                st.caption("Modo determinista: no se enviará correo." if fake else
+                           "Al registrar la solicitud se intentará enviar este correo.")
+                st.code(previa["cuerpo"], language="text")
+            if not correo_pendiente:
+                etiqueta = "Registrar y enviar correo" if correo.strip() and not fake else "Registrar solicitud"
+                if st.button(etiqueta, type="primary", use_container_width=True):
+                    kwargs = actual if resultado.get("contexto_preparacion") else {}
+                    _reservar(resultado, fecha_preparada, cliente, correo, fake, **kwargs)
         if st.button("Cerrar", use_container_width=True):
             st.session_state["drawer"] = None
             st.rerun()
 
 
-@st.dialog("Chat")
+@st.dialog("Ayuda para elegir un paseo")
 def _dialog_chat(fecha, cliente, sesion, fake):
-        historial = st.session_state.get("chat_historial", [])
-        for quien, texto in historial[-6:]:
+        from datetime import date
+
+        from tools.alternativas_chat import buscar_opciones, pide_fechas
+
+        historial = list(st.session_state.get("chat_historial", []))
+        revision_actual = st.session_state.get("chat_revision")
+        if not historial:
+            st.caption(
+                "Escriba qué tipo de paseo busca (kayak, trekking, ciclismo o fauna) "
+                "y las fechas, si ya las tiene. Si todavía no lo tiene claro, "
+                "puedo ayudarle a elegir."
+            )
+        for quien, texto in historial[-10:]:
             st.markdown(f"**{quien}:** {texto}")
-        pregunta = st.text_input("Pregunta de seguimiento")
+        numero = st.session_state.get("chat_numero", 0)
+
+        def revisar(pid, inicio, nombre, desde_alternativa=False, consentido=False):
+            if not _ejecutar(nombre, inicio, cliente, sesion, fake, paquete_id_elegido=pid):
+                return
+            preparado = st.session_state["resultado"]
+            if desde_alternativa and not consentido:
+                original_pid = (revision_actual or {}).get("datos", {}).get("paquete_id")
+                catalogo = {
+                    pid_aux["id"]: pid_aux
+                    for pid_aux in (_cargar_paquete(original_pid), _cargar_paquete(pid))
+                    if pid_aux
+                }
+                if _requiere_aceptacion(original_pid, pid, catalogo):
+                    st.session_state["chat_alternativa_pendiente"] = {
+                        "paquete_id": pid, "fecha": inicio, "nombre": nombre,
+                    }
+                    st.session_state["chat_numero"] = numero + 1
+                    st.rerun()
+                    return
+            if preparado.get("conflicto") or not preparado.get("paquete_id"):
+                st.session_state["chat_revision"] = {
+                    "datos": {"paquete_id": pid, "fecha": inicio, "detalle": preparado.get("detalle", "")},
+                }
+                # Una sustitución sugerida por el motor no es una elección del usuario.
+                preparado["paquete_id"] = None
+                preparado["texto"] = "Abra el chat para revisar las opciones de este paseo."
+                st.session_state.pop("chat_borrador", None)
+                st.session_state.pop("chat_alternativa_pendiente", None)
+            else:
+                st.session_state.pop("chat_revision", None)
+                st.session_state.pop("chat_alternativa_pendiente", None)
+                st.session_state["chat_borrador"] = {"paquete_id": pid, "fecha": inicio}
+                if not desde_alternativa:
+                    st.session_state["drawer"] = None
+            st.session_state["chat_numero"] = numero + 1
+            st.rerun()
+
+        pregunta = st.text_input(
+            "Tu mensaje" if not historial else "Pregunta de seguimiento",
+            key=f"chat_pregunta_{numero}",
+        )
         if st.button("Enviar", type="primary", use_container_width=True) and pregunta.strip():
-            historial.append(("Tú", pregunta.strip()))
-            st.session_state["chat_historial"] = historial[-10:]
-            _consultar(pregunta.strip(), fecha, cliente, sesion, fake)
+            datos_fechas = (revision_actual or {}).get("datos") or (st.session_state.get("chat_borrador") or {})
+            if pide_fechas(pregunta) and datos_fechas.get("paquete_id"):
+                if revision_actual:
+                    revision_actual["accion"] = "fechas"
+                pid_fechas = datos_fechas["paquete_id"]
+                fecha_referencia = datos_fechas.get("fecha") or fecha or date.today().isoformat()
+                opciones_fechas = buscar_opciones(pid_fechas, fecha_referencia)["fechas"]
+                nombre_fechas = (_cargar_paquete(pid_fechas) or {}).get("nombre", pid_fechas)
+                if opciones_fechas:
+                    texto_fechas = ", ".join(date.fromisoformat(f).strftime("%d/%m/%Y") for f in opciones_fechas)
+                    respuesta_fechas = (
+                        f"Para {nombre_fechas}, estas son las fechas concretas que tengo registradas "
+                        f"con guía dentro de temporada: {texto_fechas}. Elegir una no confirma cupos ni "
+                        "condiciones; al preparar el itinerario se verificarán."
+                    )
+                else:
+                    respuesta_fechas = (
+                        "No tengo fechas concretas registradas para ese paseo con guía en agenda "
+                        "dentro de la temporada. Puedo buscar un paseo similar."
+                    )
+                st.session_state["chat_historial"] = (
+                    historial + [("Tú", pregunta.strip()), ("Agente", respuesta_fechas)]
+                )[-10:]
+                st.session_state["chat_numero"] = numero + 1
+                st.rerun()
+            contexto = historial
+            if revision_actual:
+                datos = revision_actual["datos"]
+                contexto = historial + [("Agente", (
+                    f'El planificador no pudo preparar {datos["paquete_id"]} para {datos["fecha"]}. '
+                    "El cliente puede elegir una combinación distinta; no confirme disponibilidad."
+                ))]
+            revision_a_enviar = None
+            if revision_actual:
+                revision_a_enviar = {
+                    **revision_actual["datos"],
+                    "accion": revision_actual.get("accion", "general"),
+                    "conflicto": True,
+                }
+            respuesta = _consultar(
+                pregunta.strip(), fecha, cliente, sesion, fake,
+                historial=contexto, revisacion=revision_a_enviar,
+            )
+            if respuesta:
+                anterior = st.session_state.get("chat_borrador")
+                nuevo = respuesta.get("borrador")
+                if revision_actual:
+                    anterior = {k: revision_actual["datos"][k] for k in ("paquete_id", "fecha")}
+                if anterior != nuevo and (any((anterior or {}).values()) or any((nuevo or {}).values())):
+                    for clave in ("resultado", "trace", "reserva"):
+                        st.session_state.pop(clave, None)
+                st.session_state["chat_borrador"] = nuevo
+                if not revision_actual or (nuevo and nuevo != anterior):
+                    st.session_state.pop("chat_revision", None)
+                historial.extend([("Tú", pregunta.strip()), ("Agente", respuesta["texto"])])
+                st.session_state["chat_historial"] = historial[-10:]
+                st.session_state["chat_numero"] = numero + 1
+                st.rerun()
+            else:
+                for clave in ("chat_borrador", "resultado", "trace", "reserva"):
+                    st.session_state.pop(clave, None)
+        borrador = st.session_state.get("chat_borrador") or {}
+        if not revision_actual and borrador.get("paquete_id") and borrador.get("fecha"):
+            paquete = _cargar_paquete(borrador["paquete_id"])
+            if paquete:
+                st.caption(f'{paquete["nombre"]} · Inicio: {borrador["fecha"]}')
+                preparado = st.session_state.get("resultado") or {}
+                if preparado.get("solicitud_chat") == borrador:
+                    st.success("Itinerario revisado. Puedes ver el detalle antes de registrar una solicitud.")
+                    if st.button("Ver itinerario", type="primary", use_container_width=True):
+                        st.session_state["drawer"] = None
+                        st.rerun()
+                else:
+                    st.caption("Esta revisión no registra una solicitud ni confirma cupos.")
+                    if st.button("Preparar este itinerario", type="primary", use_container_width=True):
+                        revisar(borrador["paquete_id"], borrador["fecha"], paquete["nombre"])
+        pendiente = st.session_state.get("chat_alternativa_pendiente")
+        if pendiente and not revision_actual:
+            st.caption(
+                f'La alternativa {pendiente["nombre"]} cambia el paseo. '
+                "Confirme explícitamente si desea revisarla."
+            )
+            if st.button("Confirmar cambio", type="primary", use_container_width=True):
+                st.session_state.pop("chat_alternativa_pendiente", None)
+                revisar(
+                    pendiente["paquete_id"], pendiente["fecha"], pendiente["nombre"],
+                    desde_alternativa=True, consentido=True,
+                )
+        if revision_actual:
+            datos = revision_actual["datos"]
+            pid, inicio = datos["paquete_id"], datos["fecha"]
+            paquete = _cargar_paquete(pid) or {}
+            nombre = paquete.get("nombre", pid)
+            with st.container(border=True):
+                st.markdown(f'**No pude preparar {nombre} para el {date.fromisoformat(inicio):%d/%m/%Y}.**')
+                detalle = datos["detalle"]
+                motivos = [
+                    texto for clave, texto in (
+                        ("guia no disponible", "El guía no tiene agenda ese día."),
+                        ("fuera de temporada", "La fecha está fuera de temporada."),
+                        ("sendero cerrado", "Hay un sendero cerrado."),
+                        ("sendero sin estado", "No se pudo verificar un sendero."),
+                        ("clima", "El clima impidió validar la propuesta."),
+                    ) if clave in _sin_tildes(detalle)
+                ]
+                st.caption(" ".join(motivos) or "La revisión no encontró una propuesta válida para esa combinación.")
+                if paquete.get("temporada"):
+                    st.caption("Temporada del catálogo: " + ", ".join(paquete["temporada"]) + ".")
+                acciones_rev = st.columns(2, gap="small")
+                if acciones_rev[0].button("Buscar otra fecha", use_container_width=True):
+                    revision_actual["accion"] = "fechas"
+                if acciones_rev[1].button("Ver paquetes similares", use_container_width=True):
+                    revision_actual["accion"] = "paquetes"
+                accion = revision_actual.get("accion")
+                if accion:
+                    opciones = buscar_opciones(pid, inicio)[accion]
+                    if not opciones:
+                        st.info("No hay otras fechas registradas para el guía dentro de la temporada."
+                                if accion == "fechas" else
+                                "No encontré paseos similares con guía en agenda para ese día.")
+                    else:
+                        st.caption("Temporada y agenda del guía comprobadas. Aún no se confirman cupos ni condiciones.")
+                    for opcion in opciones:
+                        if accion == "fechas":
+                            if st.button(f"Revisar el {date.fromisoformat(opcion):%d/%m/%Y}", key=f"fecha_{opcion}"):
+                                revisar(pid, opcion, nombre, desde_alternativa=True)
+                        else:
+                            st.caption(f'{opcion["region"]} · Nivel {opcion["dificultad"]}')
+                            if st.button(f'Revisar {opcion["nombre"]}', key=f'paquete_{opcion["id"]}'):
+                                revisar(opcion["id"], inicio, opcion["nombre"], desde_alternativa=True)
         if st.button("Limpiar chat", use_container_width=True):
             st.session_state["chat_historial"] = []
+            invalidar_preparacion("chat")
+            st.session_state.pop("chat_borrador", None)
+            st.session_state.pop("chat_revision", None)
+            st.session_state.pop("chat_alternativa_pendiente", None)
+            st.session_state["chat_numero"] = numero + 1
             st.rerun()
         if st.button("Cerrar", use_container_width=True):
             st.session_state["drawer"] = None
             st.rerun()
 
 
-@st.dialog("Simulador de tormenta")
+@st.dialog("Pronóstico regional")
 def _dialog_tormenta(resultado, fecha, fake):
         paquete = _cargar_paquete((resultado or {}).get("paquete_id")) or {}
         region = st.text_input("Región", value=paquete.get("region", "Los Lagos"))
-        fecha_clima = st.text_input("Fecha (ISO)", value=fecha)
+        fecha_clima = st.text_input("Fecha (ISO)", value=(resultado or {}).get("fecha", fecha))
         if st.button("Consultar clima", type="primary", use_container_width=True):
             proveedor = pronostico_determinista if fake else pronostico_en_cache
             pronostico = proveedor(region, fecha_clima)
             st.caption(describir_pronostico(pronostico))
-            conflicto, motivo = es_conflicto_climatico(pronostico)
-            if conflicto:
+            st.caption(
+                f"Fuente: {pronostico.get('fuente', 'no indicada')} · consultado para {fecha_clima}. "
+                "Dato regional y simulado en el modo determinista: no es un pronóstico de toda la travesía "
+                "ni una garantía de seguridad."
+            )
+            estado = estado_climatico(pronostico)
+            if estado == "conflicto":
+                _, motivo = es_conflicto_climatico(pronostico)
                 st.warning(f"El proveedor pronostica una condición adversa: {motivo}.")
+            elif estado == "apto":
+                st.success("Sin aviso de tormenta en el dato regional consultado.")
             else:
-                st.success(f"Sin aviso de tormenta según el proveedor: {motivo}.")
+                st.warning(
+                    "No hay pronóstico verificable para esa combinación: "
+                    f"{pronostico.get('motivo', 'datos incompletos')}. No se puede afirmar que el clima sea seguro."
+                )
         if st.button("Cerrar", use_container_width=True):
             st.session_state["drawer"] = None
             st.rerun()
 
 
-if drawer == "planificar":
-    _dialog_planificar(fecha, cliente, sesion, fake)
+drawer = st.session_state.get("drawer")
 if drawer == "lectura":
     _dialog_lectura(consulta_resultado, resultado)
 if drawer == "pulso":
     _dialog_pulso(resultado, trace, sesion)
 if drawer == "reservar":
-    _dialog_reservar(resultado, fecha, cliente, fake)
+    _dialog_reservar(resultado, fecha, cliente, fake, sesion)
 if drawer == "chat":
     _dialog_chat(fecha, cliente, sesion, fake)
 if drawer == "tormenta":
     _dialog_tormenta(resultado, fecha, fake)
 
 st.markdown(
-    '<p class="footer">Paquetes, guías y estado de senderos simulados con fines académicos; '
-    "clima Open-Meteo real cuando la fecha está en rango. La memoria de largo plazo vive en Chroma. "
-    "Uso de IA declarado en el informe.</p>",
+    '<p class="footer">Demostración académica: el catálogo, los guías y el estado de los senderos son simulados. '
+    "El pronóstico es simulado en modo determinista.</p>",
     unsafe_allow_html=True,
 )

@@ -1,0 +1,17 @@
+{
+  "id": "PAQ-025",
+  "nombre": "Fiordos de Natales y Cueva del Milodón",
+  "region": "Magallanes",
+  "tipo_actividad": "observacion_fauna",
+  "dificultad": "principiante",
+  "dias": 2,
+  "temporada": ["octubre", "noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-007",
+  "capacidad_max": 10,
+  "precio_clp": 279000,
+  "resumen": "Dos dias desde Puerto Natales: navegacion corta por el fiordo Ultima Esperanza con avistamiento de lobos marinos y aves, y caminata interpretativa en la Cueva del Milodon, patrimonio paleontologico de la Patagonia.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Salida desde Puerto Natales, navegacion por el fiordo Ultima Esperanza y avistamiento de fauna marina", "lugar": "Fiordo Última Esperanza", "sendero": null},
+    {"dia": 2, "actividad": "Caminata interpretativa en la Cueva del Milodon y retorno a Puerto Natales", "lugar": "Cueva del Milodón", "sendero": "senda-milodon"}
+  ]
+}

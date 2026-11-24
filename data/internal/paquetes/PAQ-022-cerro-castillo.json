@@ -1,0 +1,19 @@
+{
+  "id": "PAQ-022",
+  "nombre": "Circuito de trekking del Cerro Castillo",
+  "region": "Aysén",
+  "tipo_actividad": "trekking",
+  "dificultad": "exigente",
+  "dias": 4,
+  "temporada": ["noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-006",
+  "capacidad_max": 8,
+  "precio_clp": 489000,
+  "resumen": "Circuito de trekking de cuatro dias en el Parque Nacional Cerro Castillo, en la region de Aysen (Aysen), entre Coyhaique y Puerto Aysen: senderos de montana, lagunas glaciares, pasos de la Cordillera de los Andes y observacion de fauna andina. Caminata exigente con peso, requiere experiencia y tolerancia al clima cambiante.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Traslado desde Coyhaique, brief de seguridad y primera caminata hasta la Laguna Chiguay", "lugar": "Valle del Rio Ibañez", "sendero": "senda-cerro-castillo"},
+    {"dia": 2, "actividad": "Ascenso al paso principal y campamento en el valle, con vistas sobre la laguna", "lugar": "Cerro Castillo", "sendero": "senda-cerro-castillo"},
+    {"dia": 3, "actividad": "Descenso por la laguna principal y observacion de fauna andina", "lugar": "Laguna Cerro Castillo", "sendero": "senda-laguna-castillo"},
+    {"dia": 4, "actividad": "Retorno a Coyhaique y cierre del circuito", "lugar": "Coyhaique", "sendero": null}
+  ]
+}

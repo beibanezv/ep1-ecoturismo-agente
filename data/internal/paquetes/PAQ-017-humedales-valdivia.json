@@ -1,0 +1,17 @@
+{
+  "id": "PAQ-017",
+  "nombre": "Humedales y senderos de Valdivia",
+  "region": "Los Ríos",
+  "tipo_actividad": "observacion_fauna",
+  "dificultad": "principiante",
+  "dias": 2,
+  "temporada": ["octubre", "noviembre", "diciembre", "enero", "febrero"],
+  "guia_asignado": "GUI-003",
+  "capacidad_max": 10,
+  "precio_clp": 189000,
+  "resumen": "Dos dias de bosque templado y agua dulce en Valdivia: navegacion por el rio Calle-Calle hasta el fuerte de Corral y caminata por la Isla Mancera con observacion de aves ribereñas. Ritmo suave, con guia ornitologa.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Llegada a Valdivia, navegacion por el rio Calle-Calle hasta Corral y recorrido por los restos del sistema de fuertes", "lugar": "Corral", "sendero": "senda-corral-valdivia"},
+    {"dia": 2, "actividad": "Caminata por la Isla Mancera, observacion de aves acuaticas en el humedal y cierre en la feria de Valdivia", "lugar": "Isla Mancera", "sendero": "senda-isla-mancera"}
+  ]
+}

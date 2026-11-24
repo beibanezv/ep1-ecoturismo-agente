@@ -113,7 +113,8 @@ SECCIONES = [
                   "escribir un JSON en data/reservas/. La memoria se comporta como una tool "
                   "citable: los recuerdos recuperados se inyectan como [T#]."),
             ("p", "El loop aplica una puerta de dominio: si el mejor fragmento supera distancia "
-                  "0,55, responde fuera de alcance sin gastar LLM ni tools. Para cada paquete "
+                  "0,55, el LLM redacta una redirección sin tools ni paquete reservable; "
+                  "ante fallo o respuesta vacía se usa un texto de respaldo. Para cada paquete "
                   "candidato verifica temporada, senderos (un sendero desconocido cuenta como "
                   "conflicto), clima y guía. El Replanificador reconsulta con k=8, excluye el "
                   "paquete conflictado y evalúa los candidatos con los mismos criterios duros; "

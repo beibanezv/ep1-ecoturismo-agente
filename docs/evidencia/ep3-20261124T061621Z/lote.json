@@ -1,0 +1,54 @@
+{
+  "run_id": "ep3-20261124T061621Z",
+  "directorio": "ep3-20261124T061621Z",
+  "fecha_utc": "2026-11-24T06:16:55.617355+00:00",
+  "version_codigo": "f5d4066",
+  "maquina": "Windows-11-10.0.26300-SP0",
+  "modo": "determinista",
+  "cliente": "ClienteFalso",
+  "clima": "pronostico_determinista",
+  "dataset": "tests/eval_dataset.json",
+  "n_solicitadas": 30,
+  "n_warmup": 1,
+  "n_medidas": 29,
+  "trace_id_ultimo": "6a860a8bab7e46e3b8770ada30b186c0",
+  "resumen": {
+    "n": 29,
+    "latencia_media_ms": 324.99,
+    "latencia_p50_ms": 300.4,
+    "latencia_p95_ms": 406.0,
+    "p50": 300.4,
+    "p95": 406.0,
+    "latencia_max_ms": 461.59,
+    "tasa_error": 0.0,
+    "errores_tecnicos": 0,
+    "degradaciones": 0,
+    "tokens_entrada": 0,
+    "tokens_salida": 0,
+    "periodo": {
+      "desde": 274.47,
+      "hasta": 461.59
+    },
+    "memoria_pico_kb": 312.7
+  },
+  "por_etapa_ms": {
+    "raíz → recuperacion": 58900.80000000001,
+    "raíz → senderos": 1224.0000000000002,
+    "raíz → clima": 47.399999999999736,
+    "raíz → guia": 914.3999999999991,
+    "raíz → replanificacion": 24822.899999999987,
+    "raíz → llm": 264.6000000000002
+  },
+  "etapa_mas_costosa": {
+    "etapa": "raíz → recuperacion",
+    "latencia_total_ms": 58900.80000000001
+  },
+  "linea_base_comparable": false,
+  "calidad_lote_distinto": {
+    "archivo": "tests/resultado_validacion.json",
+    "conjunto": "eval_validacion.json",
+    "n_ejecutados": 12,
+    "tasa": 1.0,
+    "nota": "No es calidad factual de Groq; fidelidad/relevancia quedan pendientes de revision humana."
+  }
+}

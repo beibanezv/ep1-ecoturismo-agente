@@ -1,0 +1,17 @@
+{
+  "id": "PAQ-018",
+  "nombre": "Araucarias y granito de Nahuelbuta",
+  "region": "Araucanía",
+  "tipo_actividad": "trekking",
+  "dificultad": "intermedio",
+  "dias": 2,
+  "temporada": ["noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-004",
+  "capacidad_max": 8,
+  "precio_clp": 235000,
+  "resumen": "Caminata de dos dias por el Parque Nacional Nahuelbuta entre araucarias milenarias, formaciones graniticas y miradores de la cordillera de la Costa. Baja altura, sin nieve y con interpretacion de flora nativa.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Ascenso suave a la Piedra del Aguila entre araucarias y lengas, con interpretacion de flora nativa", "lugar": "Parque Nacional Nahuelbuta", "sendero": "senda-piedra-del-aguila"},
+    {"dia": 2, "actividad": "Circuito por la Laguna de Nahuelbuta y mirador hacia la costa de Arauco; cierre en el centro de interpretacion", "lugar": "Laguna de Nahuelbuta", "sendero": "senda-laguna-nahuelbuta"}
+  ]
+}

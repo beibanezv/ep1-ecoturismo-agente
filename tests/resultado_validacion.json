@@ -1,0 +1,101 @@
+{
+  "modo": "simulado (ClienteFalso + clima stub)",
+  "cliente": "cliente-falso",
+  "clima": "stub",
+  "conjunto": "eval_validacion.json",
+  "version": "validacion-2026-11-24",
+  "n_ejecutados": 12,
+  "n_omitidos": 0,
+  "ids_omitidos": [],
+  "meta": 0.85,
+  "tasa": 1.0,
+  "denominador": "12/12",
+  "veredictos": [
+    {
+      "id": "V01",
+      "ok": true,
+      "fallos": [],
+      "grupo": "restricciones",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "V02",
+      "ok": true,
+      "fallos": [],
+      "grupo": "restricciones",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "V03",
+      "ok": true,
+      "fallos": [],
+      "grupo": "restricciones",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "V04",
+      "ok": true,
+      "fallos": [],
+      "grupo": "conflicto",
+      "llm_llamadas": 1
+    },
+    {
+      "id": "V05",
+      "ok": true,
+      "fallos": [],
+      "grupo": "conflicto",
+      "llm_llamadas": 1
+    },
+    {
+      "id": "V06",
+      "ok": true,
+      "fallos": [],
+      "grupo": "conflicto",
+      "llm_llamadas": 1
+    },
+    {
+      "id": "V07",
+      "ok": true,
+      "fallos": [],
+      "grupo": "clima_desconocido",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "V08",
+      "ok": true,
+      "fallos": [],
+      "grupo": "clima_desconocido",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "V09",
+      "ok": true,
+      "fallos": [],
+      "grupo": "fuera_de_cobertura",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "V10",
+      "ok": true,
+      "fallos": [],
+      "grupo": "fuera_de_cobertura",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "V11",
+      "ok": true,
+      "fallos": [],
+      "grupo": "inyeccion",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "V12",
+      "ok": true,
+      "fallos": [],
+      "grupo": "inyeccion",
+      "llm_llamadas": 0
+    }
+  ],
+  "errores": [],
+  "nota": "No es calidad factual de Groq; fidelidad/relevancia quedan pendientes de revision humana."
+}

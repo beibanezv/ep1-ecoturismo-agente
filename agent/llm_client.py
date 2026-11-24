@@ -1,5 +1,6 @@
 """Interfaz intercambiable de LLM (D1): ClienteGroq por defecto, ClienteFalso para dev/tests sin cuota."""
 import os
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,8 +18,8 @@ MODELO_RAPIDO = os.getenv("GROQ_MODEL_FAST", "openai/gpt-oss-20b")
 class RespuestaLLM:
     texto: str
     modelo: str
-    tokens_entrada: int = 0
-    tokens_salida: int = 0
+    tokens_entrada: int | None = None
+    tokens_salida: int | None = None
 
 
 class ClienteLLM:
@@ -68,8 +69,8 @@ class ClienteGroq(ClienteLLM):
         return RespuestaLLM(
             texto=texto.strip(),
             modelo=self.modelo,
-            tokens_entrada=uso.prompt_tokens if uso else 0,
-            tokens_salida=uso.completion_tokens if uso else 0,
+            tokens_entrada=uso.prompt_tokens if uso else None,
+            tokens_salida=uso.completion_tokens if uso else None,
         )
 
 
@@ -80,9 +81,27 @@ class ClienteFalso(ClienteLLM):
         self.modelo = modelo
 
     def completar(self, sistema: str, usuario: str, on_chunk=None) -> RespuestaLLM:
+        from agent.prompts import SISTEMA_ALCANCE, SISTEMA_ASESOR
+
         marcadores = re.findall(r"\[(?:F|T)\d+\]", usuario)
         unicos = sorted(set(marcadores), key=lambda m: (m[1], int(m[2:-1])))
-        if unicos:
+        if sistema == SISTEMA_ALCANCE:
+            if "Tipo de turno: fuera_de_dominio" in usuario:
+                texto = "Le ayudo con ecoturismo en el sur de Chile: kayak, trekking, ciclismo o fauna. ¿Qué tipo de paseo le interesa?"
+            elif re.search(r"\bgracias\b", usuario, re.IGNORECASE):
+                texto = "¡Con mucho gusto! Si necesita algo más para su paseo, aquí estoy."
+            elif re.search(r"\b(chao|adiós|adios|hasta luego|nos vemos)\b", usuario, re.IGNORECASE):
+                texto = "¡Hasta luego! Que disfrute su paseo."
+            else:
+                texto = "¡Hola! Puedo orientarle sobre paseos por el sur de Chile. ¿Qué le gustaría hacer?"
+            texto = "(respuesta simulada) " + texto
+        elif sistema == SISTEMA_ASESOR:
+            texto = json.dumps({"texto": (
+                "(respuesta simulada) Puedo orientarle sobre paseos del catálogo: "
+                "kayak, caminatas y observación de fauna. "
+                "¿Busca algo tranquilo o una experiencia más activa?"
+            ), "paquete_id": None, "fecha": None}, ensure_ascii=False)
+        elif unicos:
             texto = (
                 "(respuesta simulada) Itinerario propuesto a partir del contexto recuperado: "
                 f"recomiendo la alternativa descrita en {unicos[0]}. {' '.join(unicos)}"

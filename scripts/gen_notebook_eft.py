@@ -1,4 +1,4 @@
-"""Genera el notebook de Colab del EFT con todo el código fuente del proyecto.
+"""Genera el notebook de Colab del EFT con el código fuente del proyecto.
 
 Uso: .venv\\Scripts\\python.exe scripts/gen_notebook_eft.py
 Salida: notebooks/EFT_ISY0101_Colab.ipynb
@@ -13,21 +13,24 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 SALIDA = RAIZ / "notebooks" / "EFT_ISY0101_Colab.ipynb"
 
-EXCLUIR_DIRS = {".venv", ".git", "__pycache__", "logs", "chroma_db", "reservas"}
-EXCLUIR_ARCHIVOS = {"_tmp_inventario.py"}
-EXTENSIONES = {".py", ".json"}
+EXCLUIR_DIRS = {".venv", ".git", "__pycache__", "logs", "chroma_db", "reservas", "memoria", "notebooks"}
+EXCLUIR_ARCHIVOS = {"_tmp_inventario.py", ".env"}
+EXTENSIONES = {".py", ".json", ".toml", ".lock"}
+GENERADOS = {"docs", "memoria", "logs", "data/reservas", "data/internal/paquetes", "data/external"}
 
 
 def archivos() -> list[Path]:
     encontrados: list[Path] = []
     for raiz_actual, dirs, files in os.walk(RAIZ):
-        dirs[:] = [d for d in dirs if d not in EXCLUIR_DIRS and d != "notebooks"]
+        dirs[:] = [d for d in dirs if d not in EXCLUIR_DIRS]
         for nombre in files:
             ruta = Path(raiz_actual) / nombre
-            if ruta.suffix not in EXTENSIONES or nombre in EXCLUIR_ARCHIVOS:
-                continue
             rel = ruta.relative_to(RAIZ)
-            if rel.parts[0] in {"docs", "evidencia"}:
+            if rel.suffix not in EXTENSIONES or nombre in EXCLUIR_ARCHIVOS:
+                continue
+            if rel.parts[0] in {"docs", "evidencia"} or rel.as_posix().startswith("tests/resultado_"):
+                continue
+            if rel.name.endswith(".key") or rel.name.endswith(".pem"):
                 continue
             encontrados.append(rel)
     return sorted(encontrados)
@@ -43,15 +46,24 @@ def celda(fuente: str, tipo: str = "code", id_: str = "c") -> dict:
     }
 
 
+def _directorios(rutas: list[Path]) -> list[str]:
+    dirs = {str(r.parent) for r in rutas if str(r.parent) != "."} | GENERADOS
+    return sorted(dirs)
+
+
 def main() -> None:
+    rutas = archivos()
+    dirs = _directorios(rutas)
+    lista_dirs = "\n".join(f"    '/content/{d}'," for d in dirs)
     celdas: list[dict] = [
         celda(
             """# EFT ISY0101 — Mesa de Viaje (ecoturismo sur de Chile)
 
 Notebook autocontenido: contiene **todo el código** del agente (`agent/`, `tools/`,
-`ingestion/`, `main.py`, `app.py`, `scripts/`, `tests/`) y los datos del corpus.
-Celdas `%%writefile` reconstruyen el proyecto en Colab; las celdas finales ejecutan
-la ingesta, una demo determinista, las métricas EP3 y el panel de observabilidad.
+`ingestion/`, `main.py`, `app.py`, `scripts/`, `tests/`), `pyproject.toml`, `uv.lock`
+y los datos del corpus. Las celdas `%%writefile` reconstruyen el proyecto en Colab.
+La ejecución real en Colab y sus limitaciones se documentan en H03; un smoke local
+no se presenta como prueba en Colab.
 
 > Declaración de IA: este notebook fue asistido por IA para redacción y apoyo técnico.
 > Las conclusiones, justificaciones y reflexiones personales son de autoría exclusiva
@@ -61,11 +73,17 @@ la ingesta, una demo determinista, las métricas EP3 y el panel de observabilida
             "intro",
         ),
         celda(
-            """%pip install -q langchain-groq python-dotenv chromadb sentence-transformers streamlit
-import os, pathlib
+            f"""# SETUP (con red): dependencias y directorios
+# El entorno del proyecto es Python 3.13. Instalar paquetes no cambia la version
+# del kernel de Colab: si el kernel no es 3.13, use un entorno 3.13 gestionado.
+import sys, pathlib
+if sys.version_info < (3, 13):
+    print('AVISO: se requiere Python 3.13; use un entorno gestionado 3.13.')
+%pip install -q langchain-groq python-dotenv chromadb sentence-transformers streamlit langgraph
 raiz = pathlib.Path('/content')
-for nombre in ['agent', 'tools', 'ingestion', 'tests', 'scripts',
-               'data/internal/paquetes', 'data/external']:
+for nombre in [
+{lista_dirs}
+]:
     (raiz / nombre).mkdir(parents=True, exist_ok=True)
 print('Directorios listos en', raiz)
 """,
@@ -74,26 +92,27 @@ print('Directorios listos en', raiz)
         ),
     ]
 
-    for i, rel in enumerate(archivos()):
+    for i, rel in enumerate(rutas):
         texto = (RAIZ / rel).read_text(encoding="utf-8")
         if not texto.endswith("\n"):
             texto += "\n"
-        celdas.append(
-            celda(f"%%writefile {rel.as_posix()}\n{texto}", id_=f"src{i:03d}")
-        )
+        celdas.append(celda(f"%%writefile {rel.as_posix()}\n{texto}", id_=f"src{i:03d}"))
 
     celdas += [
         celda(
-            """!cd /content && python -m ingestion.ingest
+            """# INGESTA (usa el modelo local cacheado; requiere red solo si no esta descargado)
+!cd /content && python -m ingestion.ingest
 """,
             "code",
             "ingesta",
         ),
         celda(
-            """import sys
+            """# DEMO OFFLINE: ClienteFalso, sin Groq ni red
+import sys
 sys.path.insert(0, '/content')
 from agent.llm_client import ClienteFalso
-from agent.agent import AgentePlanificador
+from agent.reasoning_loop import AgentePlanificador
+from agent.orquestacion import ejecutar_turno
 from agent.trace import Trazador
 from tools.weather import pronostico_determinista
 
@@ -104,40 +123,67 @@ casos = [
     ('observacion de ballenas en el corcovado con guia biologo', '2027-01-09'),
 ]
 for consulta, fecha in casos:
-    r = agente.planificar(consulta, fecha)
+    r = ejecutar_turno(agente, consulta, fecha=fecha, modo='plan')
     print('CONSULTA:', consulta)
     print('  paquete:', r.paquete_id, '| conflicto:', r.conflicto,
           '| replanificado:', r.replanificado)
     print('  detalle:', r.detalle_conflicto)
-    print('  respuesta:', r.respuesta[:180].replace('\\n', ' '))
+    print('  ruta runtime:', getattr(r, 'ruta_runtime', []))
+    print('  respuesta:', r.texto[:180].replace('\\n', ' '))
 """,
             "code",
             "demo",
         ),
         celda(
-            """!cd /content && python scripts/medir_ep3.py
-import pandas as pd
-print(pd.read_csv('/content/docs/metricas_ep3.csv').describe())
+            """# INTEGRACION OPT-IN: solo con GROQ_API_KEY configurada por el ejecutor
+import os
+if os.getenv('GROQ_API_KEY'):
+    from agent.llm_client import ClienteLangChain
+    from agent.reasoning_loop import AgentePlanificador
+    from agent.orquestacion import ejecutar_turno
+    real = AgentePlanificador(llm=ClienteLangChain())
+    r = ejecutar_turno(real, 'kayak suave para principiantes en Chiloe', fecha='2026-12-08')
+    print(r.texto[:180])
+else:
+    print('Sin GROQ_API_KEY: se omite la integracion con Groq.')
+""",
+            "code",
+            "integracion",
+        ),
+        celda(
+            """# MEDICION EP3 (lote determinista; resultados se obtienen al ejecutar esta celda)
+!cd /content && python scripts/medir_ep3.py
+import csv
+from pathlib import Path
+ruta = Path('/content/logs/metricas_ep3.csv')
+if ruta.exists():
+    with ruta.open(encoding='utf-8') as fh:
+        filas = list(csv.DictReader(fh))
+    print('Filas medidas:', len(filas))
+    for fila in filas[:3]:
+        print(fila)
+else:
+    print('Sin mediciones: ejecute primero scripts/medir_ep3.py')
 """,
             "code",
             "metricas",
         ),
         celda(
-            """# Panel de observabilidad (Streamlit) en Colab
-!cd /content && nohup streamlit run app.py --server.port 8501 --server.headless true > /tmp/streamlit.log 2>&1 &
-from google.colab import output
-output.serve_kernel_port_as_window(8501)
+            """# UI OPCIONAL
+# Para abrir la Mesa de Viaje de forma manual, ejecute en una celda separada:
+#   %cd /content && streamlit run app.py --server.port 8502 --server.headless true
+# No es condicion del demo basico ni se inicia como proceso persistente.
 """,
-            "code",
-            "panel",
+            "markdown",
+            "ui",
         ),
         celda(
             """## Evidencia adicional
 
 - Informe PDF: `docs/EFT_ISY0101_Informe.pdf`
 - Guion de defensa: `docs/GUION_DEFENSA_EFT.md`
-- 46/46 pruebas: `!cd /content && python -m pytest -q`
-- 12/12 evaluaciones: `!cd /content && python -m tests.eval_agent`
+- Pruebas y evaluaciones: el resultado se obtiene al ejecutar
+  `python -m pytest -q -m "not integracion"` y `python -m tests.eval_agent`.
 """,
             "markdown",
             "evidencia",
@@ -159,7 +205,7 @@ output.serve_kernel_port_as_window(8501)
     }
     SALIDA.parent.mkdir(parents=True, exist_ok=True)
     SALIDA.write_text(json.dumps(notebook, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"Generado {SALIDA} con {len(celdas)} celdas y {len(archivos())} archivos")
+    print(f"Generado {SALIDA} con {len(celdas)} celdas y {len(rutas)} archivos")
 
 
 if __name__ == "__main__":

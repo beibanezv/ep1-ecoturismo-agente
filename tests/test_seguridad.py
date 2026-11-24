@@ -1,4 +1,4 @@
-"""Regresion minima del endurecimiento OWASP (LLM Top 10 2025)."""
+"""Regresion minima del endurecimiento OWASP (LLM Top 10 2026)."""
 import json
 
 import pytest
@@ -55,6 +55,14 @@ def test_salida_correo_sin_html_ni_crlf():
     )
     assert "\r" not in asunto and "\n" not in asunto
     assert "<" not in cuerpo and "alert(1)" in cuerpo
+
+
+def test_correo_conserva_parrafos_sin_permitir_inyeccion_de_cabecera():
+    asunto, cuerpo = sanitizar_salida_correo(
+        "Reserva\r\nBcc: otro@ejemplo.cl", "Hola,\r\n\r\nViaje registrado.\nDía 1: Lago.\x00"
+    )
+    assert "\n" not in asunto and "\r" not in asunto
+    assert cuerpo == "Hola,\n\nViaje registrado.\nDía 1: Lago."
 
 
 def test_traza_no_escribe_secretos(tmp_path):

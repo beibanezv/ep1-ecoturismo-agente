@@ -28,7 +28,7 @@ def test_modo_consulta_responde_sin_paquete(tmp_path):
     assert r.fuentes_citadas
 
 
-def test_modo_consulta_fuera_de_dominio_no_llama_llm(tmp_path):
+def test_modo_consulta_fuera_de_dominio_redacta_con_llm(tmp_path):
     llm = ClienteContador()
     agente = AgentePlanificador(llm=llm, trazador=Trazador(tmp_path / "trace.jsonl"))
 
@@ -37,4 +37,4 @@ def test_modo_consulta_fuera_de_dominio_no_llama_llm(tmp_path):
     assert r.modo == "consulta"
     assert r.paquete_id is None
     assert r.detalle_conflicto == "fuera_de_dominio"
-    assert llm.llamadas == 0
+    assert llm.llamadas == 1

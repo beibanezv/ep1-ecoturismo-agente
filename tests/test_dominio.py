@@ -1,4 +1,4 @@
-"""D11: puerta fuera-de-dominio. Sin LLM ni tools ante consultas ajenas al ambito."""
+"""D11: puerta fuera-de-dominio. Redaccion LLM sin tools ni paquetes reservables."""
 import json
 from pathlib import Path
 
@@ -18,7 +18,7 @@ class ClienteContador(ClienteFalso):
         return super().completar(sistema, usuario)
 
 
-def test_off_topic_redirige_sin_llamar_tools_ni_llm(tmp_path):
+def test_off_topic_redirige_con_llm_sin_llamar_tools(tmp_path):
     llm = ClienteContador()
     trazador = Trazador(tmp_path / "trace.jsonl")
     agente = AgentePlanificador(llm=llm, trazador=trazador)
@@ -27,11 +27,12 @@ def test_off_topic_redirige_sin_llamar_tools_ni_llm(tmp_path):
     assert r.replanificado is False
     assert r.detalle_conflicto == "fuera_de_dominio"
     assert "ecoturismo" in r.texto and "kayak" in r.texto
-    assert llm.llamadas == 0
+    assert llm.llamadas == 1
     tipos = [json.loads(l)["tipo"] for l in Path(r.archivo_trace).read_text(encoding="utf-8").strip().split("\n")]
     assert "fuera_de_dominio" in tipos
     assert "herramienta" not in tipos
     assert "respuesta_final" not in tipos
+    assert "respuesta_alcance" in tipos
 
 
 def test_off_topic_variado_tambien_redirige(tmp_path):

@@ -12,3 +12,7 @@ chroma_db/
 logs/
 memoria/
 data/reservas/
+
+# Herramientas locales de agente y navegador
+.planning/
+.playwright-mcp/

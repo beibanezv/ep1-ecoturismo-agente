@@ -1,0 +1,18 @@
+{
+  "id": "PAQ-020",
+  "nombre": "Cascadas y lagos del Parque Vicente Pérez Rosales",
+  "region": "Los Lagos",
+  "tipo_actividad": "trekking",
+  "dificultad": "intermedio",
+  "dias": 3,
+  "temporada": ["noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-004",
+  "capacidad_max": 10,
+  "precio_clp": 298000,
+  "resumen": "Tres dias en el Parque Nacional Vicente Perez Rosales: senderos de cascadas en Puerto Varas, travesia en lancha por el Lago Todos los Santos hacia el sector de Peulla y caminatas en bosque templado lluvioso.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Caminata al Salto del Rio Correntoso y sendero de cascadas en el bosque", "lugar": "Puerto Varas", "sendero": "senda-cascada-correntoso"},
+    {"dia": 2, "actividad": "Travesia en lancha por el Lago Todos los Santos hasta Peulla, con caminata corta en Isla Margarita", "lugar": "Lago Todos los Santos", "sendero": null},
+    {"dia": 3, "actividad": "Caminata por el sendero de Petrohue y cierre en Puerto Varas", "lugar": "Petrohue", "sendero": "senda-petrohue"}
+  ]
+}

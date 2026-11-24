@@ -1,0 +1,17 @@
+{
+  "id": "PAQ-019",
+  "nombre": "Miradores y costas del Lago Llanquihue",
+  "region": "Los Lagos",
+  "tipo_actividad": "trekking",
+  "dificultad": "principiante",
+  "dias": 2,
+  "temporada": ["octubre", "noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-004",
+  "capacidad_max": 12,
+  "precio_clp": 205000,
+  "resumen": "Caminatas costeras cortas desde Puerto Varas con vistas al Lago Llanquihue y al cerro Osorno desde la orilla. Sin ascensos tecnicos: senderos de bosque, cascadas y miradores, con tiempo libre en la ciudad.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Llegada a Puerto Varas, caminata por la costa del lago hasta el mirador de la bahia y almuerzo tipico", "lugar": "Puerto Varas", "sendero": "senda-costa-llanquihue"},
+    {"dia": 2, "actividad": "Caminata corta a la cascada del rio Correntoso y tarde libre en Puerto Varas; cierre con degustacion", "lugar": "Rio Correntoso", "sendero": "senda-cascada-correntoso"}
+  ]
+}

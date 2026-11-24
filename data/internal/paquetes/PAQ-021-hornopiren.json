@@ -1,0 +1,17 @@
+{
+  "id": "PAQ-021",
+  "nombre": "Termas y bosques de Hornopirén",
+  "region": "Los Lagos",
+  "tipo_actividad": "trekking",
+  "dificultad": "intermedio",
+  "dias": 2,
+  "temporada": ["octubre", "noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-004",
+  "capacidad_max": 8,
+  "precio_clp": 245000,
+  "resumen": "Dos dias en Hornopiren, puerta de la Patagonia: caminata por bosques de alerce y lenga hasta una cascada, aguas termales al atardecer y navegacion corta por el estuario si las condiciones lo permiten.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Llegada a Hornopiren, caminata por el sendero del rio Hornopiren hasta la cascada y bano en aguas termales", "lugar": "Hornopirén", "sendero": "senda-cascada-hornopiren"},
+    {"dia": 2, "actividad": "Caminata en bosque de alerces jovenes, navegacion corta por el estuario y retorno", "lugar": "Estuario de Hornopirén", "sendero": null}
+  ]
+}

@@ -58,7 +58,7 @@ def test_trace_registra_todos_los_pasos(tmp_path):
     lineas = Path(r.archivo_trace).read_text(encoding="utf-8").strip().split("\n")
     tipos = [json.loads(l)["tipo"] for l in lineas]
     assert tipos[0] == "consulta"
-    assert tipos[1] == "recuperacion"
+    assert tipos[1] in ("span", "recuperacion")
     assert tipos[-1] == "respuesta_final"
     assert "herramienta" in tipos
     pasos = [json.loads(l)["paso"] for l in lineas]

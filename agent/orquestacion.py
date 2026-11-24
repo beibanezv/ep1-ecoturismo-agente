@@ -31,6 +31,15 @@ class Turno(TypedDict, total=False):
     detalle: str
     texto: str
     reserva_ruta: str
+    # Runtime real: modo, opciones y el PlanRespuesta completo viajan en el estado.
+    modo: str
+    on_chunk: object
+    paquete_id_elegido: str | None
+    historial: object
+    borrador: object
+    revisacion: object
+    respuesta: object
+    ruta: list[str]
 
 
 def modelo_groq_con_prefijo() -> str:
@@ -47,29 +56,55 @@ def build_grafo(agente=None):
     ag = agente or AgentePlanificador()
 
     def nodo_planificar(estado: Turno) -> Turno:
-        resp = ag.planificar(
-            estado.get("consulta", ""),
-            fecha=estado.get("fecha"),
-            sesion_id=estado.get("sesion_id"),
-        )
+        consulta = estado.get("consulta", "")
+        modo = estado.get("modo", "plan")
+        if modo == "chat":
+            resp = ag.conversar(
+                consulta, historial=estado.get("historial"),
+                on_chunk=estado.get("on_chunk"),
+                borrador=estado.get("borrador"), revisacion=estado.get("revisacion"),
+                sesion_id=estado.get("sesion_id"),
+            )
+        else:
+            resp = ag.planificar(
+                consulta,
+                fecha=estado.get("fecha"),
+                sesion_id=estado.get("sesion_id"),
+                modo=modo,
+                on_chunk=estado.get("on_chunk"),
+                paquete_id_elegido=estado.get("paquete_id_elegido"),
+            )
         return {
             "paquete_id": resp.paquete_id,
             "conflicto": resp.conflicto,
             "detalle": resp.detalle_conflicto,
             "texto": resp.texto,
+            "respuesta": resp,
+            "ruta": estado.get("ruta", []) + ["planificar"],
         }
 
     def nodo_reservar(estado: Turno) -> Turno:
         if not estado.get("reservar") or not estado.get("paquete_id"):
             return {}
+        from datetime import date
+
         from tools.reserva import crear_reserva
+
+        try:
+            if not estado.get("fecha") or date.fromisoformat(estado["fecha"]).isoformat() != estado["fecha"]:
+                return {}
+        except (TypeError, ValueError):
+            return {}
 
         out = crear_reserva(
             estado["paquete_id"],
             estado.get("fecha") or "",
             estado.get("cliente") or "sin-nombre",
         )
-        return {"reserva_ruta": out["ruta"]}
+        return {
+            "reserva_ruta": out["ruta"],
+            "ruta": estado.get("ruta", []) + ["reservar"],
+        }
 
     def decide_reserva(estado: Turno) -> str:
         if estado.get("reservar") and estado.get("paquete_id"):
@@ -85,6 +120,45 @@ def build_grafo(agente=None):
     )
     g.add_edge("reservar", END)
     return g.compile()
+
+
+def ejecutar_turno(
+    agente,
+    consulta: str,
+    fecha: str | None = None,
+    sesion_id: str | None = None,
+    modo: str = "plan",
+    on_chunk=None,
+    paquete_id_elegido: str | None = None,
+    historial=None,
+    borrador=None,
+    revisacion=None,
+):
+    """Unico runtime de UI y CLI: el grafo decide la ruta y devuelve PlanRespuesta.
+
+    `reservar` queda fuera: la UI pide confirmacion y el CLI usa --reservar por separado.
+    """
+    if modo not in ("plan", "consulta", "chat"):
+        raise ValueError("modo debe ser plan, consulta o chat")
+    grafo = build_grafo(agente)
+    estado = grafo.invoke({
+        "consulta": consulta,
+        "fecha": fecha,
+        "sesion_id": sesion_id,
+        "modo": modo,
+        "on_chunk": on_chunk,
+        "paquete_id_elegido": paquete_id_elegido,
+        "historial": historial,
+        "borrador": borrador,
+        "revisacion": revisacion,
+        "ruta": [],
+    })
+    trazador = getattr(agente, "trazador", None)
+    if trazador is not None and hasattr(trazador, "registrar"):
+        trazador.registrar("runtime_grafo", ruta=" -> ".join(estado.get("ruta", [])), modo=modo)
+    respuesta = estado["respuesta"]
+    respuesta.ruta_runtime = " -> ".join(estado.get("ruta", []))
+    return respuesta
 
 
 def crear_crew():

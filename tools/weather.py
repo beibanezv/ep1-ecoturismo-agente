@@ -1,6 +1,7 @@
 """Clima real via Open-Meteo (sin API key). Si la fecha esta fuera del rango
 de pronostico (~16 dias) responde disponible=False: nunca inventa datos."""
 import requests
+from time import time as tiempo
 
 COORDENADAS_REGION = {
     "Los Lagos": (-41.47, -72.94),
@@ -45,6 +46,9 @@ def pronostico(region: str, fecha_iso: str, obtener=requests.get) -> dict:
         return {**base, "motivo": f"Error consultando Open-Meteo: {e}"}
     if not diario or not diario.get("time"):
         return {**base, "motivo": "Fecha fuera del rango de pronostico (Open-Meteo cubre ~16 dias hacia adelante)"}
+    campos = ("temperature_2m_max", "temperature_2m_min", "precipitation_sum", "wind_speed_10m_max", "weathercode")
+    if any(not diario.get(campo) for campo in campos):
+        return {**base, "motivo": "Respuesta incompleta de Open-Meteo: no se puede validar el clima"}
     return {
         **base,
         "disponible": True,
@@ -88,6 +92,21 @@ def es_conflicto_climatico(p: dict) -> tuple[bool, str]:
     return (True, "; ".join(motivos)) if motivos else (False, "condiciones aptas")
 
 
+def estado_climatico(p: dict) -> str:
+    """Estado exacto para decisiones: 'apto', 'conflicto' o 'desconocido'.
+
+    `es_conflicto_climatico` sigue disponible por compatibilidad, pero
+    disponible=False y los datos incompletos no son sinónimo de seguridad.
+    """
+    if not p.get("disponible"):
+        return "desconocido"
+    campos = ("temp_max_c", "temp_min_c", "precipitacion_mm", "viento_max_kmh")
+    if any(p.get(campo) is None for campo in campos):
+        return "desconocido"
+    hay_conflicto, _ = es_conflicto_climatico(p)
+    return "conflicto" if hay_conflicto else "apto"
+
+
 def describir_pronostico(p: dict) -> str:
     if not p.get("disponible"):
         return f"Clima no disponible para {p['region']} el {p['fecha']}: {p.get('motivo')}."
@@ -98,12 +117,24 @@ def describir_pronostico(p: dict) -> str:
     )
 
 
-_CACHE_PRONOSTICO: dict[tuple[str, str], dict] = {}
+# Decisiones de la demo (no requisito de la pauta): un dato bueno se reutiliza
+# 10 min; un error se reintenta antes para no congelar una caida temporal.
+TTL_EXITO_S = 600
+TTL_ERROR_S = 30
+
+_CACHE_PRONOSTICO: dict[tuple[str, str], tuple[dict, float]] = {}
 
 
-def pronostico_en_cache(region: str, fecha_iso: str) -> dict:
-    """Pronostico real memoizado por region/fecha; no afecta al inyectable `obtener`."""
+def pronostico_en_cache(region: str, fecha_iso: str, *, ahora: float | None = None, obtener=pronostico) -> dict:
+    """Pronostico memoizado por region/fecha con caducidad y reloj inyectable."""
+    instante = tiempo() if ahora is None else ahora
     clave = (region, fecha_iso)
-    if clave not in _CACHE_PRONOSTICO:
-        _CACHE_PRONOSTICO[clave] = pronostico(region, fecha_iso)
-    return dict(_CACHE_PRONOSTICO[clave])
+    guardado = _CACHE_PRONOSTICO.get(clave)
+    if guardado is not None:
+        dato, momento = guardado
+        ttl = TTL_EXITO_S if dato.get("disponible") else TTL_ERROR_S
+        if instante - momento < ttl:
+            return dict(dato)
+    dato = obtener(region, fecha_iso)
+    _CACHE_PRONOSTICO[clave] = (dato, instante)
+    return dict(dato)

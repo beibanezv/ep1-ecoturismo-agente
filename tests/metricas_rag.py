@@ -94,7 +94,7 @@ def main() -> int:
                     "n_recuperados": len(recuperados),
                     "precision": round(precision, 2),
                     "recall": round(recall, 2),
-                    "faithfulness": round(faith, 2),
+                    "validez_citas": round(faith, 2),
                     "precision_at_1": 1.0 if rank == 1 else 0.0,
                     "mrr": round(1.0 / rank, 2) if rank else 0.0,
                     "veredicto_ok": v.ok,
@@ -105,8 +105,8 @@ def main() -> int:
         "n_casos": n,
         "context_precision": round(sum(f["precision"] for f in filas) / n, 2),
         "context_recall": round(sum(f["recall"] for f in filas) / n, 2),
-        "faithfulness": round(sum(f["faithfulness"] for f in filas) / n, 2),
-        "answer_relevancy": round(sum(1 for f in filas if f["veredicto_ok"]) / n, 2),
+        "validez_citas": round(sum(f["validez_citas"] for f in filas) / n, 2),
+        "cumplimiento_contrato": round(sum(1 for f in filas if f["veredicto_ok"]) / n, 2),
         "precision_at_1": round(sum(f["precision_at_1"] for f in filas) / n, 2),
         "mrr": round(sum(f["mrr"] for f in filas) / n, 2),
     }
@@ -115,19 +115,19 @@ def main() -> int:
         encoding="utf-8",
     )
     print("Tabla 4 - Metricas RAG (n=12, ClienteFalso determinista)")
-    print(" caso | rec | Prec | Rec  | Faith | P@1  | MRR  | veredicto")
+    print(" caso | rec | Prec | Rec  | Validez | P@1  | MRR  | veredicto")
     for f in filas:
         marca = "OK" if f["veredicto_ok"] else "FALLA"
         print(
             f" {f['id']:4s} | {f['n_recuperados']:3d} | {f['precision']:.2f} "
-            f"| {f['recall']:.2f} | {f['faithfulness']:.2f} | {f['precision_at_1']:.2f} "
+            f"| {f['recall']:.2f} | {f['validez_citas']:.2f} | {f['precision_at_1']:.2f} "
             f"| {f['mrr']:.2f} | {marca}"
         )
     print(
         f"Context Precision={ag['context_precision']:.2f} | "
         f"Context Recall={ag['context_recall']:.2f} | "
-        f"Faithfulness={ag['faithfulness']:.2f} | "
-        f"Answer Relevancy={ag['answer_relevancy']:.2f} | "
+        f"ValidezCitas={ag['validez_citas']:.2f} | "
+        f"CumplimientoContrato={ag['cumplimiento_contrato']:.2f} | "
         f"Precision@1={ag['precision_at_1']:.2f} | MRR={ag['mrr']:.2f}"
     )
     print(f"JSON: {SALIDA_JSON}")

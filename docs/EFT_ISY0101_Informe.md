@@ -44,11 +44,19 @@ La recuperación combina dos fuentes. El pipeline **interno** usa `ingestion/ing
 
 ### 2.3 Arquitectura y control de contexto
 
-La arquitectura tiene cinco capas: interfaz Streamlit, orquestación LangGraph, agente (`reasoning_loop`), recuperación y herramientas, y almacenamiento (ChromaDB + JSON de sesiones). El control de contexto se ejerce en tres puntos: la puerta de dominio decide si se consulta al modelo; el recuperador limita los fragmentos inyectados; y la memoria filtra recuerdos por similitud mínima antes de citarlos como `[T#]`. LangGraph aporta los nodos `planificar` y `reservar`, y CrewAI queda como revisión opt-in que no sustituye la decisión del agente.
+La arquitectura observable tiene cinco capas: interfaz Streamlit, agente
+(`reasoning_loop`), recuperación y herramientas, almacenamiento (ChromaDB + JSON
+de sesiones) y un módulo de orquestación disponible en `agent/orquestacion.py`.
+La UI y la CLI llaman directamente a `planificar()`; `build_grafo()` existe como
+módulo y no es el runtime de la demo, y `crear_crew()` construye objetos sin
+ejecutar `kickoff`. El control de contexto se ejerce en tres puntos: la puerta de
+dominio decide si se consulta al modelo; el recuperador limita los fragmentos
+inyectados; y la memoria recupera recuerdos por similitud dentro de la sesión
+antes de citarlos como `[T#]`. No se afirma una revisión multimodal agregada.
 
 ### 2.4 Justificación de decisiones
 
-Las decisiones están documentadas como D1–D14 en `agents.md` del repositorio. Se usaron modelos Groq `gpt-oss-120b` para la entrega y `gpt-oss-20b` para iteración, con `ClienteFalso` para pruebas deterministas: separar el proveedor del razonamiento permite reproducir la demo sin cuota y sin red. Los embeddings locales evitan exponer datos del corpus a un proveedor externo y funcionan sin API key. ChromaDB fue elegido por su integración con LangChain y porque permite separar la colección de conocimiento de la de memoria. LangGraph se prefirió sobre una cadena lineal porque la reserva debe ser un nodo condicional y trazable. Se mantuvo a CrewAI como capa opt-in para no encarecer cada consulta. Finalmente, el veto por distancia del top-1 y la revalidación del paquete responden a un fallo observado en evaluaciones: recuperar un paquete obsoleto y recomendarlo como válido.
+Las decisiones están documentadas como D1–D14 en `agents.md` del repositorio. Se usaron modelos Groq `gpt-oss-120b` para la entrega y `gpt-oss-20b` para iteración, con `ClienteFalso` para pruebas deterministas: separar el proveedor del razonamiento permite reproducir la demo sin cuota y sin red. Los embeddings locales evitan exponer datos del corpus a un proveedor externo y funcionan sin API key. ChromaDB fue elegido por su integración con LangChain y porque permite separar la colección de conocimiento de la de memoria. El módulo LangGraph quedó cableado como opción, pero no se ejecuta en la UI/CLI ni se presenta como evidencia de orquestación por framework en esta entrega; CrewAI tampoco se invoca con `kickoff`. Finalmente, el veto por distancia del top-1 y la revalidación del paquete responden a un fallo observado en evaluaciones: recuperar un paquete obsoleto y recomendarlo como válido.
 
 > Nota de integridad: esta justificación se apoya en las decisiones D1–D14 registradas por el equipo. El texto final debe ser revisado y validado por los estudiantes antes de la entrega, según las indicaciones de uso de IA de la pauta.
 
@@ -70,7 +78,7 @@ El modo determinista usa `pronostico_determinista` y bloquea el correo, de modo 
 
 ### 3.2 Memoria y recuperación de contexto
 
-`agent/memoria.py` mantiene un buffer de 20 turnos en `memoria/sesiones.json` y una colección ChromaDB de largo plazo. Cada turno recibe un `turno_num` persistente derivado del máximo ID almacenado, de modo que la memoria sigue creciendo después del vigésimo turno. `recuperar()` aplica un umbral de similitud (`min_sim=0.55`) para no inyectar recuerdos no relacionados. El contenido recuperado se agrega al prompt como herramientas citables, no como sustituto de la recuperación del corpus.
+`agent/memoria.py` mantiene un buffer de 20 turnos en `memoria/sesiones.json` y una colección ChromaDB de largo plazo filtrada por sesión. `recuperar()` devuelve los recuerdos más cercanos de esa sesión y el contenido se agrega al prompt como herramientas citables, no como sustituto de la recuperación del corpus. Limitación pendiente: el identificador del vector se deriva del tamaño de la ventana de 20 turnos, por lo que un turno posterior puede sobrescribir uno anterior; no se afirma aquí una numeración persistente ni un umbral de similitud que el código no aplica.
 
 ### 3.3 Planificación y toma de decisiones
 
@@ -78,7 +86,12 @@ El modo determinista usa `pronostico_determinista` y bloquea el correo, de modo 
 
 ### 3.4 Orquestación y flujo automatizado
 
-LangGraph define el grafo `planificar → ¿reservar? → reservar`, con `decide_reserva` como compuerta que exige fecha y paquete válido. Todas las herramientas pasan por `Trazador`, que escribe `logs/trace.jsonl` con marca `t_ms`; desde ahí `fases_desde_trace()` reconstruye la duración entre eventos. El panel de observabilidad de `app.py` consume la traza y `logs/metricas.jsonl`.
+El flujo demostrado es `planificar()` en la UI/CLI, con la escritura condicionada
+a un botón explícito y a la vigencia de la preparación; el módulo LangGraph no
+es el runtime demostrado. Las herramientas y los LLM ejecutados se registran con
+`Trazador` en `logs/trace.jsonl` (`traza.v1`) y los spans incluyen `duration_ms`;
+`fases_desde_trace()` solo usa esos spans y muestra `N/D` en trazas antiguas. El
+panel de `app.py` filtra por `trace_id` y separa registros legados e ignorados.
 
 ## 4. Observabilidad, trazabilidad y seguridad
 
@@ -86,13 +99,13 @@ LangGraph define el grafo `planificar → ¿reservar? → reservar`, con `decide
 
 | Dimensión | Métrica | Resultado | Evidencia |
 |---|---|---|---|
-| Precisión RAG | Precision@1 / MRR | 1,00 / 1,00 | `tests/metricas_rag.json` |
-| Precisión RAG | Context precision / recall | 0,28 / 1,00 | `tests/metricas_rag.json` |
-| Latencia (50 corridas) | Media / p50 / p95 | 410,08 / 365,72 / 545,89 ms | `docs/metricas_ep3.csv` |
-| Latencia (traza UI) | p50 / p95 histórico | 761 / 2408 ms | Panel de observabilidad |
-| Consistencia | Suite pytest / evaluaciones | 57/57 / 12/12 (Groq real) | `pytest -q`, `tests.eval_agent --groq` |
-| Errores | Tasa en corrida controlada | 0 % | `logs/metricas_ep3.jsonl` |
-| Recursos | Memoria pico (tracemalloc) | 2899,6 KB | `logs/metricas_ep3.jsonl` |
+| Precisión RAG | Precision@1 / MRR | 0,92 / 0,92 | `tests/metricas_rag.json` |
+| Precisión RAG | Context precision / recall | 0,26 / 1,00 | `tests/metricas_rag.json` |
+| Latencia (29 medidas) | Media / p50 / p95 | 324,99 / 300,40 / 406,00 ms | `docs/evidencia/ep3-20261124T061621Z/mediciones.csv` |
+| Latencia (captura histórica) | p50 / p95 | No comparable con el lote actual | `docs/dashboard_ep3.png` |
+| Consistencia | Suite offline / validación | 286/286 (2026-11-24, determinista) / 12/12 (ClienteFalso) | `pytest -q -m "not integracion"`, `tests/resultado_validacion.json` |
+| Errores | Errores técnicos / degradaciones | 0 / 0 (29 mediciones) | `docs/evidencia/ep3-20261124T061621Z/lote.json` |
+| Recursos | Pico de Python (`tracemalloc`) | 312,7 KB | `docs/evidencia/ep3-20261124T061621Z/lote.json` |
 
 ![Figura 3. Panel de observabilidad](dashboard_ep3.png)
 
@@ -100,11 +113,22 @@ LangGraph define el grafo `planificar → ¿reservar? → reservar`, con `decide
 
 ### 4.2 Análisis de registros y mejoras
 
-El análisis de `trace_evals.jsonl` (5.654 eventos, 396 consultas) mostró 9,28 llamadas a herramientas por consulta y 33,3 % de replanificaciones fallidas. Las mejoras implementadas fueron: trazas con `t_ms` y fases reales; etiquetado de cada medición con `modo` y `fase`; memoria con `turno_num` persistente y filtro de similitud; revalidación del paquete; y registro de reserva y correo en la traza. Las mejoras propuestas son: alarmas por p95 mayor a 600 ms en modo determinista y 1,5 s con Groq, caché de clima y deduplicación de herramientas para bajar las 9,28 llamadas por consulta, y medición por versión de modelo.
+El acumulado histórico de `trace_evals.jsonl` (5.654 eventos, 396 consultas) mostró 9,28 llamadas a herramientas por consulta y 33,3 % de replanificaciones fallidas; no son cifras del lote actual. Las mejoras implementadas fueron: trazas `traza.v1` con spans y `duration_ms`; etiquetado de cada medición con `modo`, `fase`, `trace_id` y `sesion_id`; revalidación del paquete; y registro de la solicitud y del correo en la traza. Las mejoras propuestas son: alarmas por p95 mayor a 600 ms en modo determinista y 1,5 s con Groq (sin medición real aún), caché de clima y deduplicación de herramientas, y medición por versión de modelo.
 
 ### 4.3 Seguridad y uso responsable
 
-Las credenciales de Groq, LangSmith y SMTP se leen desde variables de entorno y no se escriben en logs. El modo determinista —activo por defecto en la demo— desactiva red y correo. La puerta de dominio evita responder fuera del caso organizacional y la revalidación anti-invención del corresponsal bloquea paquetes, fechas o precios inventados. Se implementaron controles alineados con el OWASP Top 10 for LLM Applications (2025): delimitación del pedido como dato no confiable y regla anti-inyección en el prompt (LLM01/LLM07), redacción de secretos y PII en trazas (LLM02), corpus verificado por checksum y manifiesto (LLM04), escape HTML y saneamiento de correo (LLM05), reserva y correo solo mediante acción explícita (LLM06), filtro regional y umbral de distancia en la recuperación (LLM08), citas obligatorias y marcador `[SIN_COBERTURA]` (LLM09), y límite de 12 solicitudes por minuto con longitud acotada y timeouts (LLM10). El detalle de la matriz, las pruebas de regresión y el guion ante el desafío en vivo están en `docs/OWASP_SEGURIDAD.md`; la cadena de dependencias queda fijada por `uv.lock` (LLM03). La IA se usó como apoyo de redacción y generación de apoyo técnico; ideas, decisiones y reflexiones son responsabilidad del equipo.
+Las credenciales de Groq, LangSmith y SMTP se leen desde variables de entorno y no se escriben en logs. El modo determinista —activo por defecto en la demo— desactiva red y correo. La puerta de dominio evita responder fuera del caso organizacional y la revalidación anti-invención del corresponsal bloquea paquetes, fechas o precios inventados. Se implementaron controles parciales documentados en `docs/OWASP_SEGURIDAD.md`,
+con equivalencia entre la lista 2025 y la reordenación de 2026 (y una matriz ASI
+reducida): delimitación del pedido como dato no confiable y regla anti-inyección,
+redacción de secretos y PII en trazas, checksum del catálogo interno, escape HTML
+y saneamiento de correo, solicitud y correo solo mediante acción explícita,
+filtro regional, citas obligatorias, límite de 12 por minuto por sesión y 60 por
+minuto global, y longitudes acotadas. El checksum cubre solo
+`data/internal/paquetes/`; `uv.lock` fija dependencias pero no sustituye un
+análisis de vulnerabilidades, que queda pendiente. No se declara cumplimiento
+total de OWASP. La IA se usó como apoyo de redacción y generación técnica; ideas,
+decisiones y reflexiones son responsabilidad del equipo y las reflexiones
+personales siguen pendientes.
 
 ## 5. Conclusiones y reflexión ética
 
@@ -116,7 +140,11 @@ Las credenciales de Groq, LangSmith y SMTP se leen desde variables de entorno y 
 
 ## 6. Declaración de uso de inteligencia artificial
 
-Se declaró el uso de asistentes de IA para apoyo en redacción, búsqueda de referencias y generación de apoyo técnico. Todo el contenido fue revisado por los estudiantes. No se usó IA para redactar las reflexiones individuales de la sección 5, ni para sustituir las justificaciones técnicas propias del equipo. Guía de referencia: https://bibliotecas.duoc.cl/ia.
+Se declara el uso de asistentes de IA para apoyo en redacción, búsqueda de
+referencias y generación de apoyo técnico. La revisión final por los estudiantes
+y las reflexiones individuales de la sección 5 quedan pendientes; no se afirma
+que ya hayan sido revisadas ni se usó IA para redactar esas reflexiones. Guía de
+referencia: https://bibliotecas.duoc.cl/ia.
 
 ## Referencias
 

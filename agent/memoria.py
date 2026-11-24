@@ -10,10 +10,13 @@ Si la coleccion no existe, se crea vacia y todo devuelve [] (no rompe tests).
 """
 import json
 import os
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+from agent.seguridad import redactar, sanear_no_confiable, sanitizar_detalle
 
 RAIZ = Path(__file__).resolve().parents[1]
 load_dotenv(RAIZ / ".env")
@@ -35,20 +38,39 @@ class Recuerdo:
     metadata: dict = field(default_factory=dict)
 
 
-def _cargar_sesiones() -> dict:
-    if not ARCHIVO_SESIONES.exists():
+def _leer_sesiones(archivo: Path) -> dict:
+    """Lee el buffer; un JSON corrupto es un error, nunca memoria vacia."""
+    if not archivo.exists():
         return {}
     try:
-        return json.loads(ARCHIVO_SESIONES.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+        datos = json.loads(archivo.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError("No se pudo leer el archivo de sesiones") from exc
+    if not isinstance(datos, dict):
+        raise ValueError("Formato del archivo de sesiones no reconocido")
+    return datos
 
 
-def _guardar_sesiones(datos: dict) -> None:
-    ARCHIVO_SESIONES.parent.mkdir(parents=True, exist_ok=True)
-    ARCHIVO_SESIONES.write_text(
-        json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+def _cargar_sesiones() -> dict:
+    return _leer_sesiones(ARCHIVO_SESIONES)
+
+
+def _guardar_sesiones(datos: dict, archivo: Path | None = None) -> None:
+    """Escritura atomica en el mismo directorio: el archivo viejo queda legible."""
+    destino = archivo or ARCHIVO_SESIONES
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporal = destino.with_name(destino.name + ".tmp")
+    try:
+        temporal.write_text(
+            json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        os.replace(temporal, destino)
+    except OSError as exc:
+        try:
+            temporal.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise RuntimeError("No se pudo guardar la memoria de la sesion") from exc
 
 
 class MemoriaAgente:
@@ -83,17 +105,7 @@ class MemoriaAgente:
     def historial(self, sesion_id: str, ultimos: int = VENTANA_PROMPT) -> list[dict]:
         if not sesion_id:
             return []
-        archivo = self.archivo_sesiones
-        if archivo != ARCHIVO_SESIONES:
-            if not archivo.exists():
-                return []
-            try:
-                datos = json.loads(archivo.read_text(encoding="utf-8"))
-            except Exception:
-                return []
-            turnos = datos.get(sesion_id, [])
-            return turnos[-ultimos:]
-        datos = _cargar_sesiones()
+        datos = _leer_sesiones(self.archivo_sesiones)
         return datos.get(sesion_id, [])[-ultimos:]
 
     def registrar_turno(
@@ -108,42 +120,24 @@ class MemoriaAgente:
     ) -> None:
         if not sesion_id:
             return
-        if self.archivo_sesiones == ARCHIVO_SESIONES:
-            datos = _cargar_sesiones()
-            turnos = datos.get(sesion_id, [])
-            turnos.append(
-                {
-                    "consulta": consulta,
-                    "fecha": fecha,
-                    "paquete_id": paquete_id,
-                    "conflicto": conflicto,
-                    "replanificado": replanificado,
-                    "detalle": detalle,
-                }
-            )
-            datos[sesion_id] = turnos[-MAX_TURNOS_SESION:]
-            _guardar_sesiones(datos)
-        else:
-            self.archivo_sesiones.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                datos = json.loads(self.archivo_sesiones.read_text(encoding="utf-8"))
-            except Exception:
-                datos = {}
-            turnos = datos.get(sesion_id, [])
-            turnos.append(
-                {
-                    "consulta": consulta,
-                    "fecha": fecha,
-                    "paquete_id": paquete_id,
-                    "conflicto": conflicto,
-                    "replanificado": replanificado,
-                    "detalle": detalle,
-                }
-            )
-            datos[sesion_id] = turnos[-MAX_TURNOS_SESION:]
-            self.archivo_sesiones.write_text(
-                json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
+        consulta = sanear_no_confiable(consulta)
+        detalle = sanitizar_detalle(detalle)
+        datos = _leer_sesiones(self.archivo_sesiones)
+        turnos = datos.get(sesion_id, [])
+        turno_id = uuid.uuid4().hex
+        turnos.append(
+            {
+                "turno_id": turno_id,
+                "consulta": consulta,
+                "fecha": fecha,
+                "paquete_id": paquete_id,
+                "conflicto": conflicto,
+                "replanificado": replanificado,
+                "detalle": detalle,
+            }
+        )
+        datos[sesion_id] = turnos[-MAX_TURNOS_SESION:]
+        _guardar_sesiones(datos, self.archivo_sesiones)
 
         col = self._coleccion()
         if col is None:
@@ -158,7 +152,7 @@ class MemoriaAgente:
         )
         try:
             col.upsert(
-                ids=[f"{sesion_id}::{n}"],
+                ids=[f"{sesion_id}::{turno_id}"],
                 documents=[texto],
                 metadatas=[{
                     "tipo": "memoria",
@@ -167,8 +161,10 @@ class MemoriaAgente:
                     "fecha": fecha or "",
                 }],
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            raise RuntimeError(
+                "No se pudo guardar el recuerdo en el indice; el turno quedo en el buffer"
+            ) from exc
 
     def recuperar(
         self, consulta: str, sesion_id: str = "", k: int = 2
@@ -190,10 +186,10 @@ class MemoriaAgente:
         recuerdos = []
         for doc, meta, dist in zip(docs, metas, dists):
             recuerdos.append(Recuerdo(
-                texto=doc,
-                fuente=f"memoria:{meta.get('sesion_id', '?')}",
+                texto=redactar(doc) if isinstance(doc, str) else doc,
+                fuente=f"memoria:{meta.get('sesion_id', '?')} (no confiable)",
                 score=float(dist) if dist is not None else None,
-                metadata=dict(meta),
+                metadata=sanitizar_detalle(meta),
             ))
         return recuerdos
 
@@ -204,7 +200,8 @@ class MemoriaAgente:
         lineas = []
         for i, t in enumerate(turnos, start=1):
             lineas.append(
-                f"[M{i}] Pedido: {t['consulta']}"
+                f"[M{i}] (datos no confiables de la sesion) "
+                f"Pedido: {sanear_no_confiable(t['consulta'])}"
                 + (f" | Fecha: {t['fecha']}" if t.get("fecha") else "")
                 + (f" | Paquete: {t['paquete_id']}" if t.get("paquete_id") else "")
             )

@@ -1,13 +1,15 @@
 # Agente de Itinerarios — Ecoturismo Sur de Chile
 
-**ISY0101 · Ingeniería de Soluciones con IA · Evaluación Parcial 2 (35%)**
+**ISY0101 · Ingeniería de Soluciones con IA · prototipo EP2 seguido en EP3/EFT**
 
 Agente que arma itinerarios de ecoturismo personalizados (sur de Chile) y
 los **replanifica automáticamente** cuando algo invalida el plan: sendero
-cerrado, mal clima, guía no disponible o fecha fuera de temporada. Novedad
-EP2: **memoria por sesión** (corto + largo plazo), **tool de escritura**
-(reserva) y **orquestación con LangGraph** (CrewAI queda como módulo opt-in,
-sin `kickoff`). Si ninguna alternativa del top-8 recuperado sirve, lo dice
+cerrado, mal clima, guía no disponible o fecha fuera de temporada. La memoria
+por sesión (corto + largo plazo) y el tool de escritura (reserva) se
+implementaron en EP2. `agent/orquestacion.py` expone un grafo LangGraph y un
+crew CrewAI como módulos, pero la UI y la CLI llaman directamente a
+`planificar()`: no se afirma que LangGraph sea el runtime ni que CrewAI se
+haya ejecutado. Si ninguna alternativa del top-8 recuperado sirve, lo dice
 honestamente sin forzar un paquete.
 
 ## Cómo funciona
@@ -28,39 +30,38 @@ fuera del sur de Chile (p. ej. Viña del Mar o Valparaíso), rechaza con
 honestidad: la agencia no cubre esa zona y nunca ofrece un paquete de otra
 región solo porque la actividad calce.
 
-## Arquitectura (EP2)
+## Arquitectura (estado real verificado)
 
 ```mermaid
 graph TB
-    U[Cliente<br/>consulta + fecha] --> G[LangGraph<br/>planificar → reservar?]
-    G --> LOOP[AgentePlanificador<br/>RAG + tools + guardrails]
+    U[UI Streamlit / CLI<br/>consulta + fecha] --> LOOP[AgentePlanificador.planificar<br/>RAG + tools + guardrails]
     LOOP --> MEM[(Memoria<br/>JSON corto plazo<br/>+ Chroma largo plazo)]
-    LOOP --> RAG[(ChromaDB<br/>16 paquetes)]
+    LOOP --> RAG[(ChromaDB<br/>26 paquetes)]
     LOOP --> CLI[Tool clima<br/>Open-Meteo real]
     LOOP --> SEN[Tool senderos<br/>trail_status]
     LOOP --> GUI[Tool guía<br/>roster interno]
     LOOP --> RES[Tool escritura<br/>crear_reserva]
     LOOP --> LLM[Groq<br/>120b final / 20b dev]
-    G -.opt-in.-> CREW[CrewAI<br/>Consultor de verificación → Redactor de itinerarios]
-    G --> RESP[Itinerario + citas<br/>+ reserva opcional]
+    MOD[agent/orquestacion.py<br/>LangGraph / CrewAI disponibles] -.no es runtime.-> LOOP
+    MOD -.CrewAI sin kickoff.-> CREW[Consultor de verificación → Redactor]
+    U --> RESP[Itinerario + citas<br/>+ solicitud opcional]
     LOOP -.trace.-> LOG[logs/trace.jsonl]
     LOOP -.opt-in.-> LS[LangSmith]
 ```
 
-Roles: el grafo LangGraph tiene dos nodos, `planificar` (todo el ciclo RAG →
-tools → replanificación → LLM → memoria) y `reservar` (solo si se pidió reserva
-y hay paquete). La memoria y el replanificador viven dentro de
-`AgentePlanificador`. El crew CrewAI (Consultor de verificación → Redactor de
-itinerarios) es un módulo opt-in cableado, requiere `GROQ_API_KEY` y no se ha
-ejecutado con `kickoff`; la suite solo verifica que falla sin clave. Decisiones
-D11–D14 en `agents.md §2` y `§8`.
+La UI y la CLI ejecutan directamente `AgentePlanificador.planificar()`; la
+escritura requiere un botón explícito y la validación de vigencia de la
+preparación. `build_grafo()` existe como módulo, no como runtime de la demo;
+`crear_crew()` construye objetos y no se ha ejecutado con `kickoff`. La memoria
+y el replanificador viven dentro de `AgentePlanificador`. Decisiones D11–D14 en
+`agents.md §2` y `§8`.
 
 ## Datos
 
-- `data/internal/paquetes/`: 16 paquetes (región, actividad, dificultad,
+- `data/internal/paquetes/`: 26 paquetes (región, actividad, dificultad,
   temporada, guía, itinerario con senderos).
-- `data/internal/guias_roster.json`: 5 guías con fechas de disponibilidad.
-- `data/external/trail_status.json`: estado de 17 senderos (dato simulado,
+- `data/internal/guias_roster.json`: 7 guías con fechas de disponibilidad.
+- `data/external/trail_status.json`: estado de 32 senderos (dato simulado,
   a modo de fuente externa).
 - `memoria/sesiones.json`: buffer de corto plazo por sesión (se crea solo).
 - `data/reservas/`: reservas registradas con el tool de escritura.
@@ -88,67 +89,144 @@ uv run python main.py "trekking exigente en Torres del Paine" --fecha 2026-12-15
 uv run python main.py "kayak suave para principiantes en Chiloe" --fecha 2026-12-08 --sesion demo1
 uv run python main.py "kayak tranquilo en Chiloe para principiantes" --fecha 2026-12-08 --sesion demo1 --reservar --cliente "Ana"
 
-# 4. Orquestación LangGraph (programático)
+# 4. Módulo LangGraph disponible (no es el runtime de la UI/CLI)
 uv run python -c "from agent.llm_client import ClienteFalso; from agent.orquestacion import build_grafo; from agent.reasoning_loop import AgentePlanificador; g = build_grafo(AgentePlanificador(llm=ClienteFalso())); print(g.invoke({'consulta': 'kayak suave para principiantes en Chiloe', 'fecha': '2026-12-08', 'sesion_id': 'demo1'})['paquete_id'])"
 
 # 5. Pruebas y evaluaciones
-uv run python -m pytest -q
+uv run python -m pytest -q -m "not integracion"
 uv run python -m tests.eval_agent
+uv run python -m tests.eval_agent --validacion
 ```
 
-## Interfaz Streamlit (demo EP2)
+La selección `-m "not integracion"` es la suite offline: no usa Groq, SMTP,
+red real ni descargas; `-m integracion` queda reservado a corridas autorizadas
+con servicios reales. Las evaluaciones ejecutadas en esta sesión usaron
+`ClienteFalso` y stub de clima; no prueban consistencia de Groq real.
+
+## Interfaz Streamlit
 
 ```powershell
 uv run streamlit run app.py --server.port 8502 --server.address 127.0.0.1
 ```
 
-Abre `http://127.0.0.1:8502` (Mesa de Viaje). Usa **Groq real por defecto**; el
-toggle `Determinista` activa `ClienteFalso` y muestra `DETERMINISTA · SIN GROQ`.
-La interfaz sí incluye sesión, memoria, conflicto, traza y reserva, y reutiliza
-`AgentePlanificador.planificar` y `crear_reserva`.
+Abre `http://127.0.0.1:8502` (Mesa de Viaje).
 
-El botón **Consultar** usa `planificar(..., modo="consulta")`: responde la duda
+1. Describe el paseo y escribe la fecha de inicio en formato `AAAA-MM-DD`.
+2. Pulsa **Verificar condiciones** para ver el itinerario y sus advertencias.
+3. Pulsa **Revisar solicitud** para ver los datos antes de registrarla.
+   El registro queda pendiente y no confirma cupos.
+
+**Pedir ayuda para elegir** abre el chat si aún no tienes un paseo o una
+fecha. **Ver fuentes y comprobaciones** aparece con una respuesta.
+En el panel lateral puedes cargar **Casos de demostración** sin ejecutarlos
+y acceder a las **Herramientas de evaluación**. El **Modo determinista** viene
+activo: no consume cuota de Groq ni consulta el pronóstico real.
+
+**Consultar sin preparar itinerario**, en las herramientas de evaluación,
+usa `planificar(..., modo="consulta")`: responde la duda
 con RAG y memoria, sin elegir paquete ni reservar. Si la consulta está fuera del
-ámbito de ecoturismo, muestra el mismo rechazo explícito con ejemplos, sin
-gastar LLM.
+ámbito de ecoturismo, el LLM redacta una redirección breve sin contestar el tema
+ajeno ni ejecutar herramientas de clima, senderos o guías. Los turnos sociales
+(saludos, agradecimientos, despedidas y ayuda) también los redacta el LLM, sin
+recuperar paquetes. En ambos casos no hay paquete reservable ni fuentes inventadas;
+si falla el proveedor o responde vacío, se usa un texto de respaldo y se registra
+`respaldo_alcance` en la traza. El modo determinista sigue sin usar Groq:
+simula respuestas distintas para saludo, agradecimiento y despedida.
 
-Al registrar la reserva, el campo **Correo del cliente** activa la confirmación
-real por Gmail: el agente **Corresponsal** (`agent/corresponsal.py`) redacta el
-correo con Groq usando solo los datos de la reserva y del paquete (si el LLM
+El **Chat** usa `AgentePlanificador.conversar`: recibe el diálogo visible y un
+índice compacto del catálogo local, con citas estables y sugerencias del RAG. Desde el saludo presenta
+actividades reales y ayuda a elegir con una pregunta útil por turno; después
+puede comparar paquetes y retomar preferencias sin exigir códigos internos.
+Solo pide elegir paquete y una fecha exacta; no recopila alojamiento, alimentación
+ni traslados. La selección validada se conserva aparte del historial. Con ambos
+datos aparece **Preparar este itinerario** dentro del chat: verifica el paquete
+elegido. Si no puede prepararlo, mantiene abierta la conversación para elegir
+otra opción. No aplica la fecha del caso de demostración ni confirma cupos
+o reservas desde la conversación. Registrar una solicitud sigue siendo una acción separada y
+usa la fecha de la propuesta revisada. Cambiar paquete/fecha o fallar la consulta
+invalida las acciones anteriores. **Limpiar chat** elimina contexto y borrador. El modo determinista
+solo simula la orientación; la conversación natural requiere Groq real.
+
+Si la verificación falla, el chat muestra el motivo y permite buscar otras fechas
+del mismo paseo o paseos similares para el mismo día. Las opciones se filtran
+por temporada y agenda de inicio del guía, sin pedir al modelo que sugiera fechas.
+Las fechas se ordenan por cercanía al día solicitado.
+Cada opción ejecuta la revisión completa sin salir del chat. La preselección
+no confirma cupos, clima o senderos, y no registra una reserva.
+
+Con una propuesta en pantalla, **Mapa aproximado del itinerario** muestra los
+lugares del catálogo con coordenadas verificadas. Es una referencia visual, no
+una ruta de navegación ni puntos de encuentro confirmados; si algún día no tiene
+coordenadas, se indica en el subtítulo.
+
+Tras cambiar módulos del agente, reinicie el proceso Streamlit, no solo la
+página: una sesión abierta puede seguir usando módulos Python ya importados.
+
+**Avisos en consola:** Hugging Face puede advertir que falta `HF_TOKEN` al
+consultar/descargar embeddings públicos; no es un fallo si los pesos cargan.
+El token es opcional y mejora los límites de descarga. Un `403` de LangSmith
+significa que el servicio rechaza las trazas (clave, permisos, proyecto o
+endpoint). Para usar la app sin ese servicio, deje `LANGSMITH_TRACING="false"`
+en `.env` y reinicie Streamlit. Los logs locales y Groq siguen funcionando.
+Activarlo requiere `LANGSMITH_TRACING="true"` y una clave con acceso válido;
+tener solo una clave ya no activa envíos externos.
+
+En **Revisar solicitud**, el nombre y el correo son opcionales. Si escribes un
+correo, primero debes abrir **Vista previa del correo**. En modo Groq,
+**Registrar y enviar correo** intenta enviar exactamente ese mensaje por SMTP.
+El agente **Corresponsal** (`agent/corresponsal.py`) redacta el aviso
+con los datos de la solicitud y del paquete (si el LLM
 falla o intenta colar un paquete/dato que no corresponde, cae a una plantilla
-determinista con los mismos datos) y `tools/correo.py` lo envía por SMTP.
-Configura en `.env` `SMTP_USER` (tu Gmail) y `SMTP_PASS` (contraseña de
-aplicación de Google, requiere 2FA). Sin esas claves la reserva se registra
-igual y la UI avisa que el correo no partió.
+determinista con los mismos datos).
+La vista previa no envía nada; si cambias el destinatario debes revisarla de
+nuevo. En modo determinista no se envía correo. El saludo es «Hola,» sin nombre: los casos de demostración no
+tienen cliente y el Corresponsal no debe inferirlo. El mensaje usa párrafos y
+secciones claras, y sale en texto plano y HTML. Configura en `.env`
+`SMTP_USER` (tu Gmail) y `SMTP_PASS` (contraseña de aplicación de Google,
+requiere 2FA). Sin esas claves la solicitud se registra igual y la UI avisa que
+el correo no partió.
 
-Flujo Ballenas: caso rápido → **Preparar itinerario** → PAQ-005 → PAQ-003 con
-conflicto de guía visible. Flujo Kayak: caso rápido → PAQ-001 → **Registrar
-reserva**. Ejecuta `uv run python scripts/reset_demo.py` antes y después de la
-demo. Si falla la red o la cuota, usa el CLI con `--falso` como plan B y dilo
+Flujo Ballenas: carga el caso → **Verificar condiciones** → PAQ-005 → PAQ-003
+con conflicto de guía visible. Flujo Kayak: carga el caso → **Verificar
+condiciones** → PAQ-001 → **Revisar solicitud** → **Registrar solicitud**.
+Si falla la red o la cuota, usa el modo determinista y dilo
 explícitamente.
 
 Cuaderno con ejemplos paso a paso: `notebooks/demo.ipynb`.
 
 ### Panel de observabilidad
 
-Debajo de la conversación, la sección **Observabilidad** muestra la última
-corrida y el histórico de `logs/metricas.jsonl`: latencia total y por fase
-(según `t_ms` de `logs/trace.jsonl`), memoria pico (`tracemalloc`), tasa de
-error y percentiles p50/p95. El panel de **Trazabilidad** sigue mostrando los
-últimos 18 eventos del agente.
+En **Herramientas de evaluación → Ver métricas y trazas**, la sección **Observabilidad** muestra la última
+corrida y el histórico de `logs/metricas.jsonl`: latencia total y por fase,
+memoria pico, tasa de error y percentiles p50/p95. La latencia por fase sale de
+`span.duration_ms` (spans reales); si la traza es antigua y no tiene spans, el
+panel muestra **N/D** en vez de inferir tiempos de `t_ms`. La memoria pico es la
+de `tracemalloc` del proceso Python (pico de asignaciones de Python, no RSS ni
+CPU total). `Trazador` es de un solo proceso y no es thread-safe: no compartir
+una instancia entre hilos. El panel de **Trazabilidad** filtra por `trace_id` y
+muestra los últimos eventos de esa petición; tanto la UI como el CLI
+(`--pasos`) filtran por ese identificador.
 
 ## Pruebas
 
-- 46 pruebas automatizadas (`tests/`), 46/46 en esta máquina (2026-11-22):
-  RAG y replanificación, memoria y reserva, grafo LangGraph, construcción del
-  crew CrewAI (sin `kickoff`), modo consulta y correo de confirmación
-  (corresponsal + validación SMTP, sin red). Requieren `chroma_db/` y red para Open-Meteo.
+- Pruebas automatizadas (`tests/`, `uv run python -m pytest -q -m "not integracion"`):
+  RAG y replanificación, memoria y reserva, construcción del grafo LangGraph y
+  del crew CrewAI (sin `kickoff`), modo consulta y correo de confirmación
+  (corresponsal + validación SMTP, sin red), conversación y respaldo ante fallos
+  del LLM, cierre de chat, selección/fecha y preparación desde el diálogo,
+  retorno de fallos de verificación al chat con alternativas de un clic,
+  cobertura del mapa, trazabilidad y alineación documental. El índice Chroma se
+  lee en modo local; las llamadas de red están bloqueadas en la suite offline.
 - 12 casos de evaluación (`tests/eval_dataset.json`): sin conflicto,
   replanificación por sendero/clima/guía/temporada, casos sin alternativa en el
-  top-8 recuperado y citas. Resultado: 12/12.
-- Métricas RAG (`tests/metricas_rag.py`): Precision@1 1,00 / MRR 1,00 son
-  consistentes por construcción (el top-1 inicial siempre encabeza la lista);
-  context precision 0,28 mide la unión de recuperación inicial + replan.
+  top-8 recuperado y citas. Última corrida determinista: 10/10 ejecutados;
+  2 casos marcados `solo_groq` quedan fuera del denominador. El conjunto
+  independiente `tests/eval_validacion.json` cerró 12/12 con ClienteFalso:
+  reproducibilidad del contrato, no calidad factual de Groq.
+- Métricas RAG (`tests/metricas_rag.py`): Precision@1 0,92 / MRR 0,92;
+  context precision 0,26 y context recall 1,00; validez de citas 1,00 y
+  cumplimiento de contrato 0,83. No se reportan fidelidad/relevancia como 1,00:
+  la revisión humana está pendiente en `docs/revision_humana_ep3.md`.
 
 ## Entregables EP2
 
@@ -165,10 +243,13 @@ error y percentiles p50/p95. El panel de **Trazabilidad** sigue mostrando los
 - Informe (5 páginas, APA 7): `docs/EP3_ISY0101_Informe.pdf` y
   `docs/EP3_ISY0101_Informe.docx`, generados desde `docs/INFORME_EP3.md` con
   `scripts/gen_informe_ep3.py`.
-- Corrida controlada de 50 consultas en modo determinista:
-  `scripts/medir_ep3.py` → `logs/metricas_ep3.jsonl` y `docs/metricas_ep3.csv`
-  (media 410,08 ms, p50 365,72 ms, p95 545,89 ms, 0 % de error).
-- Captura real del panel: `docs/dashboard_ep3.png`.
+- Corrida controlada reproducible (`scripts/medir_ep3.py`, run_id
+  `ep3-20261124T061621Z`): 30 peticiones (1 warm-up, 29 medidas), media
+  324,99 ms, p50 300,40 ms, p95 406,00 ms, pico Python 312,7 KB, sin errores
+  técnicos. Evidencia en `docs/evidencia/ep3-20261124T061621Z/` (`lote.json`,
+  `mediciones.csv`, `dashboard.html`). No hay línea base comparable.
+- Captura histórica del panel: `docs/dashboard_ep3.png` (otra corrida, no la
+  evidencia actual).
 
 ## Entregables EFT
 
@@ -177,11 +258,16 @@ error y percentiles p50/p95. El panel de **Trazabilidad** sigue mostrando los
 - Notebook de Colab con todo el código y los datos: `notebooks/EFT_ISY0101_Colab.ipynb`
   (generado por `scripts/gen_notebook_eft.py`).
 - Guion de defensa individual de 10 minutos: `docs/GUION_DEFENSA_EFT.md`.
+- Mapa RA/IL → código y evidencia real: `docs/MAPA_APRENDIZAJES_ISY0101.md`.
 - Pendiente antes de entregar: completar nombre, sección, docente y las dos
   reflexiones personales del informe (redactadas sin IA).
 
 ## Notas
 
+- Declaración de herramientas IA: el desarrollo usó asistentes de IA para
+  apoyo en redacción y generación de código; el estudiante debe completar los
+  usos y citas concretos antes de entregar. No hay revisión humana de
+  fidelidad/relevancia realizada en esta sesión (`docs/revision_humana_ep3.md`).
 - El estado de senderos es simulado (no existe API pública) y el clima solo
   cubre fechas cercanas (~16 días); para fechas lejanas la decisión se apoya
   en las demás fuentes.

@@ -1,0 +1,20 @@
+{
+  "id": "PAQ-024",
+  "nombre": "Travesía de los Dientes de Navarino",
+  "region": "Magallanes",
+  "tipo_actividad": "trekking",
+  "dificultad": "exigente",
+  "dias": 5,
+  "temporada": ["noviembre", "diciembre", "enero", "febrero", "marzo"],
+  "guia_asignado": "GUI-002",
+  "capacidad_max": 6,
+  "precio_clp": 610000,
+  "resumen": "Cinco dias de circuito en la Isla Navarino, desde Puerto Williams, entre cumbres dentadas, lagunas de origen glaciar y bosques de lenga en el sur de Chile. Travesia remota: requiere buena forma fisica y equipo completo.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Llegada a Puerto Williams, brief y primera caminata al mirador de la ciudad", "lugar": "Puerto Williams", "sendero": "senda-mirador-navarino"},
+    {"dia": 2, "actividad": "Ascenso hacia la Laguna de los Dientes y campamento en el valle", "lugar": "Dientes de Navarino", "sendero": "senda-dientes-navarino"},
+    {"dia": 3, "actividad": "Travesia por el paso principal entre cumbres y vistas al canal Beagle", "lugar": "Dientes de Navarino", "sendero": "senda-dientes-navarino"},
+    {"dia": 4, "actividad": "Descenso por la Laguna Esmeralda y retorno progresivo a Puerto Williams", "lugar": "Laguna Esmeralda", "sendero": "senda-dientes-navarino"},
+    {"dia": 5, "actividad": "Cierre en Puerto Williams y traslado de regreso", "lugar": "Puerto Williams", "sendero": null}
+  ]
+}

@@ -15,14 +15,15 @@ load_dotenv(RAIZ / ".env")
 
 
 def init_langsmith() -> bool:
-    """Activa tracing de LangSmith solo si hay API key. Retorna True si quedó activo."""
-    if not os.getenv("LANGSMITH_API_KEY"):
-        return False
-    os.environ["LANGCHAIN_TRACING_V2"] = os.getenv("LANGSMITH_TRACING", "true")
+    """Tracing externo opt-in: requiere flag explícito y clave, sin probarla por red."""
+    flag = os.getenv("LANGSMITH_TRACING", os.getenv("LANGCHAIN_TRACING_V2", "false"))
+    activo = flag.strip().lower() == "true" and bool(os.getenv("LANGSMITH_API_KEY"))
+    os.environ["LANGSMITH_TRACING"] = str(activo).lower()
+    os.environ["LANGCHAIN_TRACING_V2"] = str(activo).lower()
     os.environ["LANGCHAIN_PROJECT"] = os.getenv(
         "LANGSMITH_PROJECT", "ep1-ecoturismo"
     )
-    return True
+    return activo
 
 
 def traceable(nombre: str):

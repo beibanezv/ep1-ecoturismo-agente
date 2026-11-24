@@ -19,7 +19,7 @@ from tools.guia_disponibilidad import NOMBRE_FUENTE as FUENTE_GUIAS
 from tools.guia_disponibilidad import consultar_guia, describir_disponibilidad
 from tools.trail_status import NOMBRE_FUENTE as FUENTE_SENDEROS
 from tools.trail_status import estado_sendero
-from tools.weather import describir_pronostico, es_conflicto_climatico
+from tools.weather import describir_pronostico, es_conflicto_climatico, estado_climatico
 
 MESES = [
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -98,9 +98,9 @@ class Replanificador:
                 self.trazador.registrar("herramienta", herramienta="pronostico_clima", entrada={"region": paquete["region"], "fecha": fecha}, salida="disponible" if clima.get("disponible") else f"no disponible: {clima.get('motivo')}", contexto="replan")
                 herramientas.append((clima.get("fuente") or "clima", f"[{paquete['id']}] {describir_pronostico(clima)}"))
                 hay, motivo = es_conflicto_climatico(clima)
-                if hay:
+                if estado_climatico(clima) == "conflicto" or hay:
                     conflictos.append(f"clima adverso en {paquete['region']}: {motivo}")
-                if not clima.get("disponible") and "sin coordenadas" in (clima.get("motivo") or "").lower():
+                if estado_climatico(clima) == "desconocido" and "sin coordenadas" in (clima.get("motivo") or "").lower():
                     # Sin coordenadas no se puede validar: candidato no viable.
                     conflictos.append(f"clima no validado: {clima['motivo']}")
 

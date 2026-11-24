@@ -1,0 +1,17 @@
+{
+  "id": "PAQ-026",
+  "nombre": "Bosques y aguas del Lago Ranco",
+  "region": "Los Ríos",
+  "tipo_actividad": "observacion_fauna",
+  "dificultad": "principiante",
+  "dias": 2,
+  "temporada": ["octubre", "noviembre", "diciembre", "enero", "febrero"],
+  "guia_asignado": "GUI-003",
+  "capacidad_max": 10,
+  "precio_clp": 199000,
+  "resumen": "Dos dias en el Lago Ranco, entre bosques templados y agua dulce: caminata suave a una cascada, navegacion a la isla principal del lago y observacion de aves en los humedales costeros.",
+  "itinerario": [
+    {"dia": 1, "actividad": "Llegada a Lago Ranco, caminata suave al Salto del Rio Calcurrupe y observacion de aves del bosque", "lugar": "Lago Ranco", "sendero": "senda-calcurrupe"},
+    {"dia": 2, "actividad": "Navegacion a la Isla Huapi y recorrido por sus senderos costeros; cierre en el embarcadero", "lugar": "Isla Huapi", "sendero": "senda-isla-huapi"}
+  ]
+}

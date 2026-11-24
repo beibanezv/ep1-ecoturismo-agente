@@ -8,6 +8,7 @@ import os
 import re
 import smtplib
 from email.message import EmailMessage
+from html import escape
 from pathlib import Path
 
 from agent.seguridad import sanitizar_salida_correo
@@ -43,6 +44,18 @@ def enviar_correo(destino: str, asunto: str, cuerpo: str) -> dict:
     mensaje["To"] = destino
     mensaje["Subject"] = asunto
     mensaje.set_content(cuerpo)
+    parrafos = "".join(
+        '<p style="margin:0 0 20px;line-height:1.65">' + escape(parrafo).replace("\n", "<br>") + "</p>"
+        for parrafo in cuerpo.split("\n\n") if parrafo.strip()
+    )
+    mensaje.add_alternative(
+        '<!doctype html><html lang="es"><head><meta charset="utf-8"></head>'
+        '<body style="margin:0;background:#f5f3ed;color:#20382d;font-family:Arial,sans-serif">'
+        '<main style="max-width:600px;margin:24px auto;padding:32px;background:#ffffff">'
+        '<h1 style="font-size:22px;line-height:1.35;margin:0 0 28px">'
+        + escape(asunto) + '</h1>' + parrafos + '</main></body></html>',
+        subtype="html",
+    )
     try:
         with smtplib.SMTP_SSL(host, puerto, timeout=20) as smtp:
             smtp.login(usuario, clave)

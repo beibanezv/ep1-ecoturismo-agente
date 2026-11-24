@@ -1,0 +1,90 @@
+{
+  "modo": "simulado (ClienteFalso + clima stub)",
+  "cliente": "cliente-falso",
+  "clima": "stub",
+  "conjunto": "eval_dataset.json",
+  "version": "base",
+  "n_ejecutados": 10,
+  "n_omitidos": 2,
+  "ids_omitidos": [
+    "E05",
+    "E09"
+  ],
+  "meta": 0.85,
+  "tasa": 1.0,
+  "denominador": "10/10",
+  "veredictos": [
+    {
+      "id": "E01",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "E02",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "E03",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "E04",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 1
+    },
+    {
+      "id": "E06",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 1
+    },
+    {
+      "id": "E07",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 1
+    },
+    {
+      "id": "E08",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 1
+    },
+    {
+      "id": "E10",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 1
+    },
+    {
+      "id": "E11",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 0
+    },
+    {
+      "id": "E12",
+      "ok": true,
+      "fallos": [],
+      "grupo": "",
+      "llm_llamadas": 0
+    }
+  ],
+  "errores": [],
+  "nota": "No es calidad factual de Groq; fidelidad/relevancia quedan pendientes de revision humana."
+}

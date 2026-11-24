@@ -18,6 +18,21 @@
     {"id": "senda-glaciar-hualpahuenu", "nombre": "Senda Glaciar Hualpahuenu", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-08-20"},
     {"id": "senda-sargazo", "nombre": "Senda Laguna Sargazo", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
     {"id": "senda-laguna-chapo", "nombre": "Senda Laguna Chapo", "region": "Los Lagos", "estado": "precaucion", "motivo": "Tramo de tablones resbaladizo por lluvias, avanzar con calzado adecuado", "desde": "2026-09-05"},
-    {"id": "senda-valle-cochamo", "nombre": "Senda Valle de Cochamó", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"}
+    {"id": "senda-valle-cochamo", "nombre": "Senda Valle de Cochamó", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-corral-valdivia", "nombre": "Senda Costera de Corral", "region": "Los Ríos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-isla-mancera", "nombre": "Senda Isla Mancera", "region": "Los Ríos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-calcurrupe", "nombre": "Senda Salto Calcurrupe", "region": "Los Ríos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-isla-huapi", "nombre": "Senda Costera Isla Huapi", "region": "Los Ríos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-piedra-del-aguila", "nombre": "Senda Piedra del Águila", "region": "Araucanía", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-laguna-nahuelbuta", "nombre": "Senda Laguna de Nahuelbuta", "region": "Araucanía", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-costa-llanquihue", "nombre": "Senda Costera del Llanquihue", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-cascada-correntoso", "nombre": "Senda Cascada del Río Correntoso", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-petrohue", "nombre": "Senda de Petrohué", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-cascada-hornopiren", "nombre": "Senda Cascada Hornopirén", "region": "Los Lagos", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-cerro-castillo", "nombre": "Circuito Cerro Castillo", "region": "Aysén", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-laguna-castillo", "nombre": "Senda Laguna Cerro Castillo", "region": "Aysén", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-mirador-navarino", "nombre": "Senda Mirador de Puerto Williams", "region": "Magallanes", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-dientes-navarino", "nombre": "Senda Dientes de Navarino", "region": "Magallanes", "estado": "abierto", "motivo": null, "desde": "2026-09-05"},
+    {"id": "senda-milodon", "nombre": "Senda Cueva del Milodón", "region": "Magallanes", "estado": "abierto", "motivo": null, "desde": "2026-09-05"}
   ]
 }
