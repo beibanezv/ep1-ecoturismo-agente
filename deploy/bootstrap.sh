@@ -6,7 +6,9 @@ exec > >(tee -a /var/log/ecoturismo-bootstrap.log) 2>&1
 APP_DIR=/opt/ecoturismo
 REGION=${AWS_REGION:-us-east-1}
 
-dnf install -y curl unzip nginx tar gzip
+# curl-minimal ya viene en AL2023; instalar curl genera conflicto de paquetes.
+dnf install -y unzip nginx tar gzip
+rm -rf /tmp/aws /tmp/awscliv2.zip
 curl -sS https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o /tmp/awscliv2.zip
 unzip -q /tmp/awscliv2.zip -d /tmp
 /tmp/aws/install --update
@@ -17,7 +19,7 @@ uv python install 3.13
 
 mkdir -p "$APP_DIR"
 aws s3 cp "s3://${ECOTURISMO_BUCKET}/ecoturismo-app.zip" /tmp/ecoturismo-app.zip --region "$REGION"
-unzip -q /tmp/ecoturismo-app.zip -d "$APP_DIR"
+unzip -oq /tmp/ecoturismo-app.zip -d "$APP_DIR"
 rm -f /tmp/ecoturismo-app.zip /tmp/awscliv2.zip
 
 # La clave sale de SSM directamente a .env; nunca se imprime.
