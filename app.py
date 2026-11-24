@@ -18,6 +18,8 @@ from dotenv import load_dotenv
 RAIZ = Path(__file__).resolve().parent
 load_dotenv(RAIZ / ".env")
 
+from config_publica import es_publica
+
 from agent.llm_client import ClienteFalso, ClienteLangChain
 from agent.metricas import (
     fases_desde_trace,
@@ -1122,6 +1124,11 @@ CASOS_UI = [
     ("vina", "Viña · Fuera de cobertura", CASO_VINA, "Ejemplo de un destino fuera de la zona del catálogo."),
 ]
 
+publica = es_publica()
+fake = False if publica else None
+sesion = "publico" if publica else None
+ver_metricas = comparar_clima = consultar_sin_verificar = False
+
 with st.sidebar:
     st.markdown('<p class="side-brand">Mesa de Viaje</p>', unsafe_allow_html=True)
     st.markdown('<p class="side-note">Agencia boutique · sur de Chile</p>', unsafe_allow_html=True)
@@ -1135,21 +1142,22 @@ with st.sidebar:
                 on_click=_cambiar_caso,
                 args=(caso, clave_caso, etiqueta),
             )
-    with st.expander("Herramientas de evaluación"):
-        contexto_actual = ((resultado or {}).get("origen"),)
-        sesion = st.text_input("Sesión", key="sesion", on_change=invalidar_preparacion, args=contexto_actual)
-        fake = st.toggle(
-            "Modo determinista",
-            value=True,
-            key="fake",
-            help="No llama a Groq ni consulta clima real. Desactívalo solo para una prueba controlada.",
-            on_change=invalidar_preparacion,
-            args=contexto_actual,
-        )
-        ver_metricas = st.button("Ver métricas y trazas", use_container_width=True)
-        comparar_clima = st.button("Consultar pronóstico regional", use_container_width=True)
-        consultar_sin_verificar = st.button("Consultar sin preparar itinerario", use_container_width=True)
-        st.caption(f"RAG · {N_PAQUETES} paquetes · ChromaDB · LangGraph")
+    if not publica:
+        with st.expander("Herramientas de evaluación"):
+            contexto_actual = ((resultado or {}).get("origen"),)
+            sesion = st.text_input("Sesión", key="sesion", on_change=invalidar_preparacion, args=contexto_actual)
+            fake = st.toggle(
+                "Modo determinista",
+                value=not publica,
+                key="fake",
+                help="No llama a Groq ni consulta clima real. Desactívalo solo para una prueba controlada.",
+                on_change=invalidar_preparacion,
+                args=contexto_actual,
+            )
+            ver_metricas = st.button("Ver métricas y trazas", use_container_width=True)
+            comparar_clima = st.button("Consultar pronóstico regional", use_container_width=True)
+            consultar_sin_verificar = st.button("Consultar sin preparar itinerario", use_container_width=True)
+            st.caption(f"RAG · {N_PAQUETES} paquetes · ChromaDB · LangGraph")
 
 header_slot.markdown(_header_html(resultado, fake), unsafe_allow_html=True)
 
@@ -1186,7 +1194,7 @@ if listo and not reserva:
     if st.button("Revisar solicitud", type="primary"):
         st.session_state["drawer"] = "reservar"
         st.rerun()
-if resultado or consulta_resultado:
+if not publica and (resultado or consulta_resultado):
     if st.button("Ver fuentes y comprobaciones"):
         st.session_state["drawer"] = "lectura"
         st.rerun()
