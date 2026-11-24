@@ -164,6 +164,53 @@ def test_preguntar_por_fechas_da_opciones_concretas_sin_llamar_al_modelo(ui, mon
     assert llamadas == []
 
 
+def test_fecha_concreta_en_espanol_prepara_sin_repetir_lista(ui, monkeypatch):
+    import tools.alternativas_chat as alternativas
+
+    st, espacio, llamadas = ui
+    monkeypatch.setattr(alternativas, "fechas_flexibles", lambda *a, **k: [
+        "2026-11-25", "2026-11-26", "2026-12-01",
+    ])
+    st.accion = "Enviar"
+    st.mensaje = "te estoy diciendo que quiero para 1 de diciembre de 2026"
+    with pytest.raises(Rerun):
+        espacio["_dialog_chat"]("2026-11-24", "Demo", "demo", False)
+    assert llamadas[0][1]["fecha"] == "2026-12-01"
+    assert llamadas[0][1]["paquete_id_elegido"] == "PAQ-019"
+
+
+def test_fecha_concreta_sin_paquete_pregunta_cual(ui, monkeypatch):
+    st, espacio, llamadas = ui
+    st.session_state.pop("chat_borrador")
+    st.accion = "Enviar"
+    st.mensaje = "quiero para el 1 de diciembre de 2026"
+    with pytest.raises(Rerun):
+        espacio["_dialog_chat"]("2026-11-24", "Demo", "demo", False)
+    conversacion = " ".join(texto for _, texto in st.session_state["chat_historial"])
+    assert "qué paseo" in conversacion.lower()
+    assert llamadas == []
+
+
+def test_repetir_pregunta_tras_ofrecer_fechas_no_repite_lista(ui, monkeypatch):
+    import tools.alternativas_chat as alternativas
+
+    st, espacio, llamadas = ui
+    monkeypatch.setattr(alternativas, "fechas_flexibles", lambda *a, **k: [
+        "2026-11-25", "2026-11-26", "2026-12-01",
+    ])
+    st.session_state["chat_historial"] = [
+        ("Tú", "¿qué fechas tienes?"),
+        ("Agente", "Estas son las fechas concretas: 25/11/2026, 26/11/2026 y 01/12/2026."),
+    ]
+    st.accion = "Enviar"
+    st.mensaje = "¿qué fechas tienes?"
+    with pytest.raises(Rerun):
+        espacio["_dialog_chat"]("2026-11-24", "Demo", "demo", False)
+    conversacion = " ".join(texto for _, texto in st.session_state["chat_historial"])
+    assert "elige una de esas fechas" in conversacion.lower()
+    assert llamadas == []
+
+
 def test_preguntar_por_fechas_sin_fecha_en_el_borrador_usa_la_fecha_actual(ui, monkeypatch):
     import tools.alternativas_chat as alternativas
 
@@ -520,7 +567,7 @@ def test_consulta_fallida_no_deja_preparar_ni_reservar_el_estado_anterior(ui, mo
 
     monkeypatch.setattr(alternativas, "fechas_flexibles", lambda *a, **k: [])
     st, espacio, llamadas = ui
-    st.accion, st.mensaje = "Enviar", "cambio al 31 de enero de 2027"
+    st.accion, st.mensaje = "Enviar", "quiero revisar otra opción"
     st.session_state["resultado"] = {"paquete_id": "PAQ-019", "fecha": "2027-01-30"}
     espacio["_consultar"] = lambda *a, **k: None
     espacio["_dialog_chat"]("2027-01-09", "Demo", "demo", False)

@@ -1445,7 +1445,11 @@ def _dialog_reservar(resultado, fecha, cliente, fake, sesion=None):
 def _dialog_chat(fecha, cliente, sesion, fake):
         from datetime import date
 
-        from tools.alternativas_chat import buscar_opciones, fechas_flexibles, pide_fechas
+        import re
+
+        from tools.alternativas_chat import (
+            buscar_opciones, extraer_fecha, fechas_flexibles, pide_fechas,
+        )
 
         historial = list(st.session_state.get("chat_historial", []))
         revision_actual = st.session_state.get("chat_revision")
@@ -1501,6 +1505,34 @@ def _dialog_chat(fecha, cliente, sesion, fake):
         )
         if st.button("Enviar", type="primary", use_container_width=True) and pregunta.strip():
             datos_fechas = (revision_actual or {}).get("datos") or (st.session_state.get("chat_borrador") or {})
+            fecha_dicha = extraer_fecha(pregunta, hoy=date.today())
+            pid_dicho = datos_fechas.get("paquete_id")
+            if fecha_dicha and pid_dicho:
+                if revision_actual:
+                    revision_actual["accion"] = "fechas"
+                revisar(pid_dicho, fecha_dicha,
+                        (_cargar_paquete(pid_dicho) or {}).get("nombre", pid_dicho))
+                return
+            if fecha_dicha and not pid_dicho:
+                respuesta_fecha = "¿Qué paseo quieres preparar para esa fecha?"
+                st.session_state["chat_historial"] = (
+                    historial + [("Tú", pregunta.strip()), ("Agente", respuesta_fecha)]
+                )[-10:]
+                st.session_state["chat_numero"] = numero + 1
+                st.rerun()
+            ultima_respuesta = next((t for q, t in reversed(historial) if q == "Agente"), "")
+            repite_fechas = bool(re.search(r"\d{2}/\d{2}/\d{4}", ultima_respuesta)) and bool(
+                re.search(r"\b(?:fechas?|cuando|agenda|que dias?)\b", pregunta.lower())
+            )
+            if repite_fechas:
+                st.session_state["chat_historial"] = (
+                    historial + [("Tú", pregunta.strip()), (
+                        "Agente", "Elige una de esas fechas concretas para preparar el itinerario, "
+                        "o dime un mes distinto."
+                    )]
+                )[-10:]
+                st.session_state["chat_numero"] = numero + 1
+                st.rerun()
             opciones_fechas = fechas_flexibles(
                 pregunta, paquete_id=datos_fechas.get("paquete_id"), hoy=date.today()
             )

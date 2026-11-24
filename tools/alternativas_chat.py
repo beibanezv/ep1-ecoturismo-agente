@@ -21,6 +21,37 @@ def _normalizar(texto: str) -> str:
                    if not unicodedata.combining(c))
 
 
+def extraer_fecha(mensaje: str, *, hoy: date | None = None) -> str | None:
+    """Convierte una fecha concreta en texto a ISO; None si solo hay lenguaje flexible."""
+    texto = _normalizar(mensaje)
+    referencia = hoy or date.today()
+
+    def iso(dia: int, mes: int, anio: int) -> str | None:
+        try:
+            return date(anio, mes, dia).isoformat()
+        except ValueError:
+            return None
+
+    encontrado = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", texto)
+    if encontrado:
+        a, m, d = (int(x) for x in encontrado.groups())
+        return iso(d, m, a)
+    encontrado = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", texto)
+    if encontrado:
+        d, m, a = (int(x) for x in encontrado.groups())
+        return iso(d, m, a)
+    encontrado = re.search(
+        r"\b(\d{1,2})\s+de\s+(" + "|".join(MESES_TEXTO) + r")(?:\s+de\s+(\d{4}))?\b",
+        texto,
+    )
+    if encontrado:
+        d = int(encontrado.group(1))
+        m = MESES_TEXTO.index(encontrado.group(2)) + 1
+        a = int(encontrado.group(3)) if encontrado.group(3) else referencia.year
+        return iso(d, m, a)
+    return None
+
+
 def pide_fechas(mensaje: str) -> bool:
     # shortcut: ampliar si aparecen más variantes de fecha flexible.
     texto = _normalizar(mensaje)
