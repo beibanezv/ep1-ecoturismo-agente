@@ -4,11 +4,20 @@ Requiere AWS CLI y credenciales vigentes de VocLabs **en variables de entorno
 de la sesión** (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
 `AWS_SESSION_TOKEN`). Nunca poner credenciales ni claves en archivos.
 
+## Instancia activa
+
+URL pública: **http://54.174.239.127/** (t3.medium, `i-04f4cc517da01f020`).
+Se subió de t3.small a t3.medium porque `uv sync` agotó la memoria de la
+instancia original. `deploy/estado.json` tiene los IDs reales (no commitear).
+
 ## Desplegar
 
 ```powershell
 .\deploy\launch.ps1
 ```
+
+El user-data se pasa codificado en base64; cloud-init de Amazon Linux 2023 lo
+decodifica. En la instancia actual se pasó en texto plano y también funciona.
 
 El script empaqueta el repo sin secretos, crea un bucket S3 privado, guarda la
 clave de Groq en SSM SecureString, crea el security group y lanza una EC2

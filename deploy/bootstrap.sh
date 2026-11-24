@@ -35,6 +35,22 @@ uv run python -m ingestion.ingest
 install -m 644 "$APP_DIR/deploy/ecoturismo.service" /etc/systemd/system/ecoturismo.service
 install -m 644 "$APP_DIR/deploy/nginx.conf" /etc/nginx/conf.d/ecoturismo.conf
 rm -f /etc/nginx/conf.d/default.conf
+
+# AL2023 trae un server default en nginx.conf que gana a conf.d; se reemplaza.
+cat > /etc/nginx/nginx.conf <<'EOF'
+user nginx;
+worker_processes auto;
+error_log /var/log/nginx/error.log warn;
+pid /run/nginx.pid;
+events { worker_connections 1024; }
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    sendfile on;
+    keepalive_timeout 65;
+    include /etc/nginx/conf.d/*.conf;
+}
+EOF
 nginx -t
 systemctl daemon-reload
 systemctl enable --now ecoturismo

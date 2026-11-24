@@ -16,3 +16,8 @@ def test_bootstrap_limpia_descarga_previa_de_awscli():
 def test_bootstrap_descomprime_sin_preguntar():
     contenido = BOOTSTRAP.read_text(encoding="utf-8")
     assert "unzip -oq /tmp/ecoturismo-app.zip" in contenido
+
+
+def test_bootstrap_reemplaza_nginx_conf_default():
+    contenido = BOOTSTRAP.read_text(encoding="utf-8")
+    assert "cat > /etc/nginx/nginx.conf <<'EOF'" in contenido
