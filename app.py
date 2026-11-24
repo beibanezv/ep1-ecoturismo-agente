@@ -9,6 +9,7 @@ import json
 import os
 import unicodedata
 from contextlib import nullcontext
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -19,6 +20,7 @@ RAIZ = Path(__file__).resolve().parent
 load_dotenv(RAIZ / ".env")
 
 from config_publica import es_publica
+from tools.alternativas_chat import fechas_para_paquete, paquetes_sugeridos
 
 from agent.llm_client import ClienteFalso, ClienteLangChain
 from agent.metricas import (
@@ -715,6 +717,47 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool, 
     return True
 
 
+def _panel_fechas(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) -> None:
+    """Muestra fechas reales del guía antes de pedir una al usuario."""
+    pid = st.session_state.get("paquete_elegido")
+    if not pid:
+        for paquete in paquetes_sugeridos(consulta):
+            if st.button(f'Ver fechas: {paquete["nombre"]}'):
+                st.session_state["paquete_elegido"] = paquete["id"]
+                st.rerun()
+        return
+    nombre = (_cargar_paquete(pid) or {}).get("nombre", pid)
+    st.caption(f"Fechas registradas con guía para {nombre} (temporada y agenda comprobadas):")
+    referencia = fecha.strip() or date.today().isoformat()
+    for dia in fechas_para_paquete(pid, referencia):
+        if st.button(f"Preparar el {date.fromisoformat(dia):%d/%m/%Y}"):
+            st.session_state["fecha"] = dia
+            if _ejecutar(consulta, dia, cliente, sesion, fake, paquete_id_elegido=pid):
+                st.session_state.pop("drawer", None)
+                st.rerun()
+
+
+def _panel_conflicto(resultado: dict | None, consulta: str, fecha: str, cliente: str,
+                     sesion: str, fake: bool) -> None:
+    """Convierte un conflicto de guía en fechas concretas listas para preparar."""
+    if not resultado or not resultado.get("conflicto") or resultado.get("replanificado"):
+        return
+    if "guia no disponible" not in _sin_tildes((resultado.get("detalle") or "").lower()):
+        return
+    pid = resultado.get("paquete_id") or resultado.get("original_id")
+    if not pid:
+        return
+    fechas = fechas_para_paquete(pid, fecha.strip() or date.today().isoformat())
+    if not fechas:
+        return
+    st.caption("El guía no tiene agenda ese día. Estas fechas sí están registradas con guía:")
+    for dia in fechas:
+        if st.button(f"Preparar el {date.fromisoformat(dia):%d/%m/%Y}"):
+            if _ejecutar(consulta, dia, cliente, sesion, fake, paquete_id_elegido=pid):
+                st.session_state.pop("drawer", None)
+                st.rerun()
+
+
 def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool, historial: list | None = None, revisacion: dict | None = None) -> dict | None:
     if not consulta.strip():
         st.error("Escribe una consulta antes de preguntar.")
@@ -1163,6 +1206,11 @@ if publica:
     comparar_clima = st.button("Consultar pronóstico regional", use_container_width=True)
 
 header_slot.markdown(_header_html(resultado, fake), unsafe_allow_html=True)
+_panel_conflicto(
+    resultado,
+    (resultado or {}).get("contexto_preparacion", {}).get("consulta", ""),
+    st.session_state.get("fecha", ""), st.session_state.get("cliente", "") or "", sesion, fake,
+)
 
 listo = bool(resultado and resultado.get("paquete_id") and resultado.get("fecha"))
 retomar_chat = bool(st.session_state.get("chat_revision") or st.session_state.get("chat_alternativa_pendiente"))
@@ -1182,6 +1230,7 @@ with st.expander("Cambiar el pedido o la fecha") if listo or retomar_chat else n
     if not (consulta.strip() and fecha.strip()):
         st.caption("Completa el paseo y la fecha para verificar las condiciones.")
     cliente = st.session_state.get("cliente", "")
+    _panel_fechas(consulta, fecha, cliente, sesion, fake)
     if st.button(
         "Verificar condiciones",
         type="secondary" if listo or retomar_chat else "primary",

@@ -19,6 +19,26 @@ def pide_fechas(mensaje: str) -> bool:
     ))
 
 
+def paquetes_sugeridos(consulta: str, limite: int = 3) -> list[dict]:
+    texto = "".join(c for c in unicodedata.normalize("NFD", consulta.lower())
+                    if not unicodedata.combining(c))
+    terminos = [p for p in re.findall(r"[a-z]{4,}", texto)
+                if p not in {"quiero", "para", "paseo", "hacer", "fecha", "fechas", "dias"}]
+    paquetes = [json.loads(a.read_text(encoding="utf-8"))
+                for a in sorted(DIR_PAQUETES.glob("PAQ-*.json"))]
+    def coincidencias(paquete):
+        campos = " ".join(str(paquete.get(c, "")) for c in
+                          ("nombre", "region", "tipo_actividad", "resumen")).lower()
+        return sum(termino in campos for termino in terminos)
+    paquetes.sort(key=lambda p: (-coincidencias(p), p["id"]))
+    return paquetes[:limite]
+
+
+def fechas_para_paquete(paquete_id: str, fecha: str, *, limite: int = 3,
+                        hoy: date | None = None) -> list[str]:
+    return buscar_opciones(paquete_id, fecha, hoy=hoy)["fechas"][:limite]
+
+
 def buscar_opciones(paquete_id: str, fecha: str, *, hoy: date | None = None) -> dict:
     catalogo = {}
     for archivo in sorted(DIR_PAQUETES.glob("PAQ-*.json")):
