@@ -1,6 +1,8 @@
 from pathlib import Path
 
-BOOTSTRAP = Path(__file__).resolve().parents[1] / "deploy" / "bootstrap.sh"
+RAIZ = Path(__file__).resolve().parents[1]
+BOOTSTRAP = RAIZ / "deploy" / "bootstrap.sh"
+NGINX = RAIZ / "deploy" / "nginx.conf"
 
 
 def test_bootstrap_no_instala_curl_por_conflicto_con_curl_minimal():
@@ -21,3 +23,10 @@ def test_bootstrap_descomprime_sin_preguntar():
 def test_bootstrap_reemplaza_nginx_conf_default():
     contenido = BOOTSTRAP.read_text(encoding="utf-8")
     assert "cat > /etc/nginx/nginx.conf <<'EOF'" in contenido
+
+
+def test_nginx_no_limita_assets_estaticos():
+    contenido = NGINX.read_text(encoding="utf-8")
+    assert "map $uri $ecoturismo_limite" in contenido
+    assert '~^/static/ "";' in contenido
+    assert "limit_req_zone $ecoturismo_limite" in contenido
