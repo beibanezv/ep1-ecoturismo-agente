@@ -59,6 +59,7 @@ def _limitador() -> Limitador:
 
 
 LIMITADOR = _limitador()
+LIMITADOR_GLOBAL = LimitadorGlobal()
 
 st.set_page_config(
     page_title="Mesa de Viaje · Itinerarios",
@@ -645,7 +646,7 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool, 
     if not consulta.strip():
         st.error("Escribe un pedido antes de preparar el itinerario.")
         return
-    if not LIMITADOR.permitir(f"{sesion or 'anon'}:planificar"):
+    if not LIMITADOR.permitir(f"{sesion or 'anon'}:planificar") or not LIMITADOR_GLOBAL.permitir():
         st.error("Limite de solicitudes alcanzado. Espera un minuto (OWASP LLM06).")
         return
     if not fake and not os.getenv("GROQ_API_KEY"):
@@ -718,7 +719,7 @@ def _consultar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool,
     if not consulta.strip():
         st.error("Escribe una consulta antes de preguntar.")
         return
-    if not LIMITADOR.permitir(f"{sesion or 'anon'}:consultar"):
+    if not LIMITADOR.permitir(f"{sesion or 'anon'}:consultar") or not LIMITADOR_GLOBAL.permitir():
         st.error("Limite de solicitudes alcanzado. Espera un minuto (OWASP LLM06).")
         return
     if not fake and not os.getenv("GROQ_API_KEY"):
@@ -1126,7 +1127,7 @@ CASOS_UI = [
 
 publica = es_publica()
 fake = False if publica else None
-sesion = "publico" if publica else None
+sesion = id_sesion_navegador(st.session_state) if publica else None
 ver_metricas = comparar_clima = consultar_sin_verificar = False
 
 with st.sidebar:
@@ -1158,6 +1159,8 @@ with st.sidebar:
             comparar_clima = st.button("Consultar pronóstico regional", use_container_width=True)
             consultar_sin_verificar = st.button("Consultar sin preparar itinerario", use_container_width=True)
             st.caption(f"RAG · {N_PAQUETES} paquetes · ChromaDB · LangGraph")
+if publica:
+    comparar_clima = st.button("Consultar pronóstico regional", use_container_width=True)
 
 header_slot.markdown(_header_html(resultado, fake), unsafe_allow_html=True)
 

@@ -82,6 +82,7 @@ def ui(tmp_path):
     espacio = {
         "st": st, "RAIZ": tmp_path, "N_PAQUETES": 26, "os": SimpleNamespace(getenv=lambda k: "configurada"),
         "LIMITADOR": SimpleNamespace(permitir=lambda k: True),
+        "LIMITADOR_GLOBAL": SimpleNamespace(permitir=lambda: True),
         "nullcontext": nullcontext,
         "ClienteFalso": lambda: None, "ClienteLangChain": lambda: None,
         "AgentePlanificador": lambda **k: agente, "Trazador": lambda: None,
