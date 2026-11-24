@@ -16,3 +16,8 @@ data/reservas/
 # Herramientas locales de agente y navegador
 .planning/
 .playwright-mcp/
+.superpowers/
+
+# Artefactos del despliegue AWS
+deploy/app.zip
+deploy/estado.json
