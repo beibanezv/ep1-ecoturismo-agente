@@ -68,7 +68,7 @@ def test_flujo_b_conflicto_motivo_alternativa_y_reverificacion(ui, monkeypatch):
     espacio["_ejecutar"] = lambda *a, **k: st.session_state.update({
         "resultado": {"paquete_id": "PAQ-019", "fecha": "2027-02-06", "conflicto": False}
     }) or True
-    st.accion = "Revisar el 06/02/2027"
+    st.accion = "Replanificar el 06/02/2027"
     with pytest.raises(Rerun):
         espacio["_dialog_chat"]("2027-01-09", "Cliente Ficticio", "flujo-b", True)
     assert st.session_state["chat_borrador"]["fecha"] == "2027-02-06"

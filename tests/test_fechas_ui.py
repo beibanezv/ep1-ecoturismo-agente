@@ -69,6 +69,17 @@ def test_panel_fechas_ofrece_paseos_antes_de_pedir_fecha(paneles):
     assert llamadas == []
 
 
+def test_panel_fechas_acepta_paquete_elegido_en_el_chat(paneles):
+    st, espacio, llamadas = paneles["crear"](estado={}, fechas=())
+    vistos = []
+    espacio["fechas_para_paquete"] = lambda pid, referencia: vistos.append(pid) or ["2027-01-03"]
+
+    espacio["_panel_fechas"]("trekking", "", "", "", False, pid_forzado="PAQ-002")
+
+    assert vistos == ["PAQ-002"]
+    assert st.controles == ["Preparar el 03/01/2027"]
+
+
 def test_panel_fechas_prepara_con_un_clic_en_una_fecha_real(paneles):
     st, espacio, llamadas = paneles["crear"](
         "Preparar el 03/01/2027", {"paquete_elegido": "PAQ-001"}, ["2027-01-03"],

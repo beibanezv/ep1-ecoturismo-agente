@@ -717,9 +717,10 @@ def _ejecutar(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool, 
     return True
 
 
-def _panel_fechas(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool) -> None:
+def _panel_fechas(consulta: str, fecha: str, cliente: str, sesion: str, fake: bool,
+                  pid_forzado: str | None = None) -> None:
     """Muestra fechas reales del guía antes de pedir una al usuario."""
-    pid = st.session_state.get("paquete_elegido")
+    pid = pid_forzado or st.session_state.get("paquete_elegido")
     if not pid:
         for paquete in paquetes_sugeridos(consulta):
             if st.button(f'Ver fechas: {paquete["nombre"]}'):
@@ -1613,6 +1614,8 @@ def _dialog_chat(fecha, cliente, sesion, fake):
                     st.caption("Esta revisión no registra una solicitud ni confirma cupos.")
                     if st.button("Preparar este itinerario", type="primary", use_container_width=True):
                         revisar(borrador["paquete_id"], borrador["fecha"], paquete["nombre"])
+        elif not revision_actual and borrador.get("paquete_id"):
+            _panel_fechas("", fecha, cliente, sesion, fake, pid_forzado=borrador["paquete_id"])
         pendiente = st.session_state.get("chat_alternativa_pendiente")
         if pendiente and not revision_actual:
             st.caption(
@@ -1645,28 +1648,19 @@ def _dialog_chat(fecha, cliente, sesion, fake):
                 st.caption(" ".join(motivos) or "La revisión no encontró una propuesta válida para esa combinación.")
                 if paquete.get("temporada"):
                     st.caption("Temporada del catálogo: " + ", ".join(paquete["temporada"]) + ".")
-                acciones_rev = st.columns(2, gap="small")
-                if acciones_rev[0].button("Buscar otra fecha", use_container_width=True):
-                    revision_actual["accion"] = "fechas"
-                if acciones_rev[1].button("Ver paquetes similares", use_container_width=True):
-                    revision_actual["accion"] = "paquetes"
-                accion = revision_actual.get("accion")
-                if accion:
-                    opciones = buscar_opciones(pid, inicio)[accion]
-                    if not opciones:
-                        st.info("No hay otras fechas registradas para el guía dentro de la temporada."
-                                if accion == "fechas" else
-                                "No encontré paseos similares con guía en agenda para ese día.")
-                    else:
-                        st.caption("Temporada y agenda del guía comprobadas. Aún no se confirman cupos ni condiciones.")
-                    for opcion in opciones:
-                        if accion == "fechas":
-                            if st.button(f"Revisar el {date.fromisoformat(opcion):%d/%m/%Y}", key=f"fecha_{opcion}"):
-                                revisar(pid, opcion, nombre, desde_alternativa=True)
-                        else:
-                            st.caption(f'{opcion["region"]} · Nivel {opcion["dificultad"]}')
-                            if st.button(f'Revisar {opcion["nombre"]}', key=f'paquete_{opcion["id"]}'):
-                                revisar(opcion["id"], inicio, opcion["nombre"], desde_alternativa=True)
+                opciones = buscar_opciones(pid, inicio)
+                if not opciones["fechas"] and not opciones["paquetes"]:
+                    st.info("No hay otras fechas ni paseos similares con guía en agenda dentro de la temporada.")
+                else:
+                    st.caption("Replanificación sugerida: elija una fecha o un paseo similar. "
+                               "Temporada y agenda comprobadas; aún no se confirman cupos ni condiciones.")
+                    for opcion in opciones["fechas"]:
+                        if st.button(f"Replanificar el {date.fromisoformat(opcion):%d/%m/%Y}", key=f"fecha_{opcion}"):
+                            revisar(pid, opcion, nombre, desde_alternativa=True)
+                    for opcion in opciones["paquetes"]:
+                        st.caption(f'{opcion["region"]} · Nivel {opcion["dificultad"]}')
+                        if st.button(f'Replanificar con {opcion["nombre"]}', key=f'paquete_{opcion["id"]}'):
+                            revisar(opcion["id"], inicio, opcion["nombre"], desde_alternativa=True)
         if st.button("Limpiar chat", use_container_width=True):
             st.session_state["chat_historial"] = []
             invalidar_preparacion("chat")

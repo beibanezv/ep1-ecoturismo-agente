@@ -95,10 +95,13 @@ def ui(tmp_path):
         "pronostico_determinista": None, "pronostico_en_cache": None,
         "_cargar_paquete": lambda pid: {"id": pid, "nombre": "Miradores y costas del Lago Llanquihue"},
         "_contar_lineas": lambda p: 0, "_leer_trace": lambda *a, **k: [],
+        "paquetes_sugeridos": lambda consulta: [],
+        "fechas_para_paquete": lambda *a, **k: [],
     }
     arbol = ast.parse((Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8"))
     nombres = {
         "_dialog_chat", "_ejecutar", "_consultar", "_reservar", "_dialog_reservar",
+        "_panel_fechas",
         "_header_html", "firma_contexto", "firma_preparacion", "preparacion_vigente",
         "invalidar_preparacion", "_cambiar_caso", "_requiere_aceptacion",
     }
@@ -651,14 +654,10 @@ def test_preguntar_por_fechas_y_elegir_una_revisa_sin_salir_del_chat(ui, monkeyp
         "fechas": ["2027-02-02"], "paquetes": [],
     })
     espacio["_dialog_chat"]("2027-01-09", "Demo", "demo", False)
-    assert "Buscar otra fecha" in st.controles
-    assert "Ver paquetes similares" in st.controles
-    st.accion, st.mensaje = "Enviar", "¿Qué fecha tienes entonces?"
-    espacio["_consultar"] = lambda *a, **k: pytest.fail("Debe leer la agenda y no delegar al LLM")
-    with pytest.raises(Rerun):
-        espacio["_dialog_chat"]("2027-01-09", "Demo", "demo", False)
-    assert st.session_state["chat_revision"]["accion"] == "fechas"
-    st.accion, st.mensaje = "Revisar el 02/02/2027", ""
+    assert any("Replanificación sugerida" in texto for texto in st.textos)
+    assert "Replanificar el 02/02/2027" in st.controles
+    assert "Buscar otra fecha" not in st.controles
+    st.accion, st.mensaje = "Replanificar el 02/02/2027", ""
     with pytest.raises(Rerun):
         espacio["_dialog_chat"]("2027-01-09", "Demo", "demo", False)
     assert llamadas[0][1]["fecha"] == "2027-02-02"

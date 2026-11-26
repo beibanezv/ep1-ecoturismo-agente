@@ -227,7 +227,7 @@ def test_paquete_sin_fecha_solo_pregunta_la_fecha(asesor):
     cliente.texto = "¿Quiere desayuno y traslado?"
     r = agente.conversar("me quedo con ese")
     assert r.borrador == {"paquete_id": "PAQ-900", "fecha": None}
-    assert "fecha" in r.texto.lower()
+    assert "día, mes y año" in r.texto.lower()
     assert "desayuno" not in r.texto and "traslado" not in r.texto
 
 

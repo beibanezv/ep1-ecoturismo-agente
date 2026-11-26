@@ -70,7 +70,8 @@ def leer_respuesta(texto: str, catalogo: dict) -> tuple[str, dict]:
         informacion = " ".join(
             frase for frase in re.split(r"(?<=[.!?])\s+|\n+", informacion)
             if not re.search(
-                r"\b(?:disponib\w*|cupos?|plazas?|temporada|confirm\w*|agenda)\b",
+                r"\b(?:disponib\w*|cupos?|plazas?|temporada|confirm\w*|agenda)\b"
+                r"|\b(?:ind[ií]qu\w*|digan\w*|inform\w*)\b[^.!?\n]*\bfecha\b",
                 frase, re.IGNORECASE,
             )
         )
@@ -85,7 +86,7 @@ def leer_respuesta(texto: str, catalogo: dict) -> tuple[str, dict]:
         else:
             texto = (
                 f'Ha elegido **{paquete["nombre"]}**. '
-                "¿En qué fecha le gustaría comenzar el paseo? Indique día, mes y año."
+                "Indique día, mes y año (también acepto AAAA-MM-DD)."
             )
         if informacion:
             texto = informacion + "\n\n" + texto
