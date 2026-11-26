@@ -8,7 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 RAIZ = Path(__file__).resolve().parents[1]
-load_dotenv(RAIZ / ".env")
+load_dotenv(RAIZ / ".env", override=True)
 
 MODELO_DEFECTO = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 MODELO_RAPIDO = os.getenv("GROQ_MODEL_FAST", "openai/gpt-oss-20b")
