@@ -2,6 +2,8 @@
 
 ## Demo en video
 
+Grabación original · 1 min 53 s.
+
 https://github.com/user-attachments/assets/214241bc-41b4-4b1c-9417-0f9d205b9fb2
 
 **ISY0101 · Ingeniería de Soluciones con IA · prototipo EP2 seguido en EP3/EFT**
