@@ -2,7 +2,7 @@
 
 ## Demo en video
 
-<video src="https://github.com/beibanezv/ep1-ecoturismo-agente/releases/download/eft-video-2026-11-28/demo-eft.mp4" controls width="900"></video>
+https://github.com/user-attachments/assets/214241bc-41b4-4b1c-9417-0f9d205b9fb2
 
 **ISY0101 · Ingeniería de Soluciones con IA · prototipo EP2 seguido en EP3/EFT**
 
