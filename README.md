@@ -1,5 +1,9 @@
 # Agente de Itinerarios — Ecoturismo Sur de Chile
 
+## Demo en video
+
+[▶ Ver o descargar la demo del agente (MP4 · 1 min 53 s)](https://github.com/beibanezv/ep1-ecoturismo-agente/releases/download/eft-video-2026-11-28/demo-eft.mp4)
+
 **ISY0101 · Ingeniería de Soluciones con IA · prototipo EP2 seguido en EP3/EFT**
 
 Agente que arma itinerarios de ecoturismo personalizados (sur de Chile) y
@@ -259,10 +263,6 @@ muestra los últimos eventos de esa petición; tanto la UI como el CLI
   (generado por `scripts/gen_notebook_eft.py`).
 - Guion de defensa individual de 10 minutos: `docs/GUION_DEFENSA_EFT.md`.
 - Mapa RA/IL → código y evidencia real: `docs/MAPA_APRENDIZAJES_ISY0101.md`.
-- Video de demostración de la grabación de pantalla (flujo local con Groq real):
-  [ver o descargar el video](https://github.com/beibanezv/ep1-ecoturismo-agente/releases/download/eft-video-2026-11-28/Grabacion.2026-11-28.182022.mp4).
-  Se publicó como asset de un Release porque pesa 173 MB y GitHub no admite
-  archivos de más de 100 MB dentro del repositorio.
 - Pendiente antes de entregar: completar nombre, sección, docente y las dos
   reflexiones personales del informe (redactadas sin IA).
 
